@@ -372,7 +372,7 @@ export function acceptsNoSampling(model: string): boolean {
   return /^claude-(opus-4-[78]|(opus|sonnet|haiku|fable|mythos)-5)/.test(model);
 }
 
-function transformMessagesForAnthropic(
+export function transformMessagesForAnthropic(
   messages: ChatMessage[],
 ): { system?: string; messages: Array<Record<string, unknown>> } {
   const systemParts: string[] = [];
@@ -452,8 +452,106 @@ function transformMessagesForAnthropic(
 
   return {
     system: systemParts.length > 0 ? systemParts.join("\n\n") : undefined,
-    messages: transformed,
+    messages: pairToolResults(transformed),
   };
+}
+
+type Block = Record<string, unknown>;
+
+function asBlocks(content: unknown): Block[] {
+  if (Array.isArray(content)) return content as Block[];
+  const text = typeof content === "string" ? content : "";
+  return text ? [{ type: "text", text }] : [];
+}
+
+/**
+ * Anthropic requires every tool_use to be answered by a tool_result at the start of the very
+ * next user message. The agent loop can put a plain user message (a status note, a wake-up
+ * reason) between the tool calls and their results, or lose a result. This merges adjacent
+ * messages of the same role, puts tool results first in each user message, answers any
+ * tool call left without a result, and turns results with no matching call into text.
+ */
+export function pairToolResults(messages: Array<Record<string, unknown>>): Array<Record<string, unknown>> {
+  const merged: Array<{ role: string; content: Block[] }> = [];
+  for (const msg of messages) {
+    const role = String(msg.role);
+    const blocks = asBlocks(msg.content);
+    const last = merged[merged.length - 1];
+    if (last && last.role === role) {
+      last.content.push(...blocks);
+    } else {
+      merged.push({ role, content: blocks });
+    }
+  }
+
+  const out: Array<{ role: string; content: Block[] }> = [];
+  for (let i = 0; i < merged.length; i++) {
+    const msg = merged[i];
+    if (msg.role !== "user") {
+      out.push(msg);
+      continue;
+    }
+    const prev = out[out.length - 1];
+    const callIds =
+      prev && prev.role === "assistant"
+        ? prev.content.filter((b) => b.type === "tool_use").map((b) => String(b.id))
+        : [];
+    const results: Block[] = [];
+    const rest: Block[] = [];
+    for (const block of msg.content) {
+      if (block.type === "tool_result") {
+        if (callIds.includes(String(block.tool_use_id))) {
+          results.push(block);
+        } else {
+          rest.push({ type: "text", text: `[earlier tool result] ${stringifyResult(block.content)}` });
+        }
+      } else {
+        rest.push(block);
+      }
+    }
+    const answered = new Set(results.map((b) => String(b.tool_use_id)));
+    for (const id of callIds) {
+      if (!answered.has(id)) {
+        results.push({ type: "tool_result", tool_use_id: id, content: "No result was recorded." });
+      }
+    }
+    // Results in the order the calls were made, then everything else.
+    results.sort((a, b) => callIds.indexOf(String(a.tool_use_id)) - callIds.indexOf(String(b.tool_use_id)));
+    out.push({ role: "user", content: [...results, ...rest] });
+  }
+
+  // An assistant turn with tool calls that is followed by nothing (or by another assistant
+  // turn after merging) still needs its results.
+  for (let i = 0; i < out.length; i++) {
+    const msg = out[i];
+    if (msg.role !== "assistant") continue;
+    const ids = msg.content.filter((b) => b.type === "tool_use").map((b) => String(b.id));
+    if (ids.length === 0) continue;
+    const next = out[i + 1];
+    if (!next || next.role !== "user") {
+      out.splice(i + 1, 0, {
+        role: "user",
+        content: ids.map((id) => ({
+          type: "tool_result",
+          tool_use_id: id,
+          content: "No result was recorded.",
+        })),
+      });
+    }
+  }
+
+  // Anthropic rejects empty text blocks.
+  return out.map((m) => {
+    const content = m.content.filter((b) => !(b.type === "text" && !String(b.text ?? "").trim()));
+    return {
+      role: m.role,
+      content: content.length > 0 ? content : [{ type: "text", text: "(no content)" }],
+    };
+  });
+}
+
+function stringifyResult(content: unknown): string {
+  return typeof content === "string" ? content : JSON.stringify(content ?? "");
 }
 
 function parseToolArguments(raw: string): Record<string, unknown> {
