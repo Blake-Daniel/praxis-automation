@@ -15,7 +15,7 @@ COPY packages ./packages
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json ./
 COPY src ./src
-RUN pnpm exec tsc && pnpm prune --prod
+RUN pnpm exec tsc && CI=true pnpm prune --prod
 
 FROM node:22-bookworm-slim
 RUN apt-get update \
