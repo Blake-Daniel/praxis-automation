@@ -68,4 +68,15 @@ describe("transformMessagesForAnthropic", () => {
     const blocks = out[0].content as Array<Record<string, unknown>>;
     expect(blocks.every((b) => b.type === "text")).toBe(true);
   });
+
+  it("never ends on an assistant message, since current models refuse prefill", () => {
+    const messages = [
+      { role: "user", content: "Wake up." },
+      { role: "assistant", content: "I'll think about the campaign first." },
+    ] as ChatMessage[];
+    const { messages: out } = transformMessagesForAnthropic(messages);
+    checkPairing(out);
+    expect(out.map((m) => m.role)).toEqual(["user", "assistant", "user"]);
+    expect(out[2].content).toEqual([{ type: "text", text: "Continue." }]);
+  });
 });

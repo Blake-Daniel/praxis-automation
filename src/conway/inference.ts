@@ -540,6 +540,12 @@ export function pairToolResults(messages: Array<Record<string, unknown>>): Array
     }
   }
 
+  // Current models don't accept assistant prefill: the request must end with a user turn.
+  // This happens after a turn where the agent only thought and called no tool.
+  if (out.length > 0 && out[out.length - 1].role === "assistant") {
+    out.push({ role: "user", content: [{ type: "text", text: "Continue." }] });
+  }
+
   // Anthropic rejects empty text blocks.
   return out.map((m) => {
     const content = m.content.filter((b) => !(b.type === "text" && !String(b.text ?? "").trim()));
