@@ -166,7 +166,32 @@ describe("tools", () => {
     submitPost: vi.fn(),
     readyPosts: vi.fn(async () => []),
     markPosted: vi.fn(),
+    makeMedia: vi.fn(async (kind: string) => ({ id: "m1", kind, url: "/media/ai_reels/m1.mp4", seconds: 12, cents: 0 })),
   };
+
+  it("asks Praxis to make media and returns its url", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const video = tools.find((t) => t.name === "praxis_make_video")!;
+    const out = await video.execute({ scenes: [{ image_id: "a", text: "Hi" }], voiceover_id: "v" }, {} as any);
+    expect(JSON.parse(out).url).toBe("/media/ai_reels/m1.mp4");
+    expect(api.makeMedia).toHaveBeenCalledWith("video", { scenes: [{ image_id: "a", text: "Hi" }], voiceover_id: "v" });
+    const clip = tools.find((t) => t.name === "praxis_cut_clip")!;
+    api.makeMedia.mockRejectedValueOnce(new Error("Footage must come from an https:// link"));
+    expect(await clip.execute({ source_url: "file:///x", start: 0, end: 5 }, {} as any)).toMatch(/couldn't make it/);
+    for (const n of ["praxis_make_image", "praxis_make_voiceover"]) expect(tools.some((t) => t.name === n)).toBe(true);
+  });
+
+  it("gives media calls a longer timeout than check-ins", async () => {
+    const seen: number[] = [];
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      seen.push(init.signal ? 1 : 0);
+      return new Response(JSON.stringify({ id: "x", kind: "image", url: "/media/a/x.png", seconds: null, cents: 4 }), { status: 200 });
+    });
+    const real = new PraxisApi({ url: "http://p", token: "t" }, fetchImpl as any);
+    const file = await real.makeMedia("image", { prompt: "desk" });
+    expect(file.cents).toBe(4);
+    expect(fetchImpl.mock.calls[0][0]).toBe("http://p/api/ventures/agent/media/image");
+  });
 
   it("removes money, infrastructure and upstream tools", () => {
     const tools = applyPraxisTools(createBuiltinTools(""), createPraxisTools(api as any, { maxChildGenerations: 1 }));

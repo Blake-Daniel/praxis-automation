@@ -17,6 +17,14 @@ export interface PraxisStatus {
   playbook: Record<string, unknown>;
 }
 
+export interface MediaFile {
+  id: string;
+  kind: string;
+  url: string;
+  seconds: number | null;
+  cents: number;
+}
+
 export interface SpawnRequest {
   name: string;
   role: "venture_scout" | "content_studio" | "publisher" | "storefront";
@@ -61,7 +69,12 @@ export class PraxisApi {
     private readonly fetchImpl: FetchLike = (url, init) => fetch(url, init),
   ) {}
 
-  private async call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+  private async call<T>(
+    method: "GET" | "POST",
+    path: string,
+    body?: unknown,
+    timeoutMs = 30_000,
+  ): Promise<T> {
     const resp = await this.fetchImpl(`${this.settings.url}/api/ventures/agent${path}`, {
       method,
       headers: {
@@ -69,7 +82,7 @@ export class PraxisApi {
         "Content-Type": "application/json",
       },
       body: body === undefined ? undefined : JSON.stringify(body),
-      signal: AbortSignal.timeout(30_000),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     const text = await resp.text();
     if (!resp.ok) {
@@ -103,6 +116,12 @@ export class PraxisApi {
   async readyPosts(): Promise<ReviewItem[]> {
     const res = await this.call<{ items: ReviewItem[] }>("GET", "/posts/ready");
     return res.items ?? [];
+  }
+
+  /** Images, voiceovers and videos are made by Praxis with Blake's keys; this returns its file. */
+  makeMedia(kind: "image" | "voice" | "video" | "clip", body: Record<string, unknown>): Promise<MediaFile> {
+    // Video renders and model calls take longer than a check-in.
+    return this.call("POST", `/media/${kind}`, body, 300_000);
   }
 
   markPosted(itemId: string): Promise<ReviewItem> {
