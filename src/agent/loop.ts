@@ -25,6 +25,10 @@ import type {
   ModelStrategyConfig,
 } from "../types.js";
 import { DEFAULT_MODEL_STRATEGY_CONFIG } from "../types.js";
+import { DEFAULT_ROUTING_MATRIX } from "../inference/types.js";
+import { praxisRuntime } from "../praxis/runtime.js";
+import { applyPraxisTools, createPraxisTools } from "../praxis/tools.js";
+import { praxisRoutingMatrix } from "../praxis/routing.js";
 import type { PolicyEngine } from "./policy-engine.js";
 import { buildSystemPrompt, buildWakeupPrompt } from "./system-prompt.js";
 import { buildContextMessages, trimContext } from "./context.js";
@@ -96,7 +100,13 @@ export async function runAgentLoop(
   const { identity, config, db, conway, inference, social, skills, policyEngine, spendTracker, onStateChange, onTurnComplete, ollamaBaseUrl } =
     options;
 
-  const builtinTools = createBuiltinTools(identity.sandboxId);
+  const praxis = praxisRuntime();
+  const builtinTools = praxis
+    ? applyPraxisTools(
+        createBuiltinTools(identity.sandboxId),
+        createPraxisTools(praxis.api, praxis.settings),
+      )
+    : createBuiltinTools(identity.sandboxId);
   const installedTools = loadInstalledTools(db);
   const tools = [...builtinTools, ...installedTools];
   const toolContext: ToolContext = {
@@ -122,14 +132,23 @@ export async function runAgentLoop(
     await discoverOllamaModels(ollamaBaseUrl, db.raw);
   }
   const budgetTracker = new InferenceBudgetTracker(db.raw, modelStrategyConfig);
-  const inferenceRouter = new InferenceRouter(db.raw, modelRegistry, budgetTracker);
+  const inferenceRouter = new InferenceRouter(
+    db.raw,
+    modelRegistry,
+    budgetTracker,
+    praxis
+      ? praxisRoutingMatrix(praxis.settings.model, praxis.settings.planModel)
+      : DEFAULT_ROUTING_MATRIX,
+  );
 
   // Optional orchestration bootstrap (requires V9 goals/task tables)
   let planModeController: PlanModeController | undefined;
   let orchestrator: Orchestrator | undefined;
   let workerPool: LocalWorkerPool | undefined;
 
-  if (hasTable(db.raw, "goals")) {
+  // Under Praxis there are no in-process worker pools: their inference would bypass Praxis's
+  // spend reporting, and helpers are separate automatons that Blake approves.
+  if (!praxis && hasTable(db.raw, "goals")) {
     try {
       planModeController = new PlanModeController(db.raw);
 
@@ -943,6 +962,8 @@ export async function runAgentLoop(
 let _lastKnownCredits = 0;
 let _lastKnownUsdc = 0;
 
+class PraxisNoWallet extends Error {}
+
 async function getFinancialState(
   conway: ConwayClient,
   address: string,
@@ -984,11 +1005,16 @@ async function getFinancialState(
   }
 
   try {
+    if (praxisRuntime()) throw new PraxisNoWallet();
     const network = chainType === "solana" ? "solana:mainnet" : "eip155:8453";
     usdcBalance = await getUsdcBalance(address, network, chainType as any);
     if (usdcBalance > 0) _lastKnownUsdc = usdcBalance;
   } catch (error) {
-    logger.error("USDC balance fetch failed", error instanceof Error ? error : undefined);
+    if (error instanceof PraxisNoWallet) {
+      usdcBalance = 0; // Praxis mode: the automaton holds no money
+    } else {
+      logger.error("USDC balance fetch failed", error instanceof Error ? error : undefined);
+    }
   }
 
   // Cache successful balance reads

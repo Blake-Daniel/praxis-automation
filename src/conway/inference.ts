@@ -289,7 +289,8 @@ async function chatViaAnthropic(params: {
     body.system = transformed.system;
   }
 
-  if (params.temperature !== undefined) {
+  // Current Claude models reject sampling parameters (temperature, top_p, top_k) with a 400.
+  if (params.temperature !== undefined && !acceptsNoSampling(params.model)) {
     body.temperature = params.temperature;
   }
 
@@ -364,6 +365,11 @@ async function chatViaAnthropic(params: {
     usage,
     finishReason: normalizeAnthropicFinishReason(data.stop_reason),
   };
+}
+
+/** Claude 5-generation models (and Opus 4.7/4.8) reject temperature, top_p and top_k. */
+export function acceptsNoSampling(model: string): boolean {
+  return /^claude-(opus-4-[78]|(opus|sonnet|haiku|fable|mythos)-5)/.test(model);
 }
 
 function transformMessagesForAnthropic(

@@ -1,0 +1,236 @@
+/**
+ * Praxis mode: the automaton runs under Praxis, which holds the money, approves children,
+ * reviews posts and can stop it. These tests cover the pieces that enforce that.
+ */
+
+import { describe, it, expect, vi } from "vitest";
+import { isPraxisMode, loadPraxisSettings } from "../praxis/settings.js";
+import { PraxisApi, PraxisError, type PraxisStatus } from "../praxis/api.js";
+import { createPraxisClient, creditsFromStatus, REFUSED } from "../praxis/client.js";
+import { priceCents, SpendReporter, withSpendReporting } from "../praxis/spend.js";
+import { applyPraxisTools, createPraxisTools, REMOVED_TOOLS } from "../praxis/tools.js";
+import { praxisRoutingMatrix } from "../praxis/routing.js";
+import { praxisConfig, ZERO_TREASURY } from "../praxis/config.js";
+import { isProtectedFile } from "../self-mod/code.js";
+import { acceptsNoSampling } from "../conway/inference.js";
+import { createBuiltinTools } from "../agent/tools.js";
+import type { InferenceClient } from "../types.js";
+
+const ENV = {
+  PRAXIS_URL: "http://host.docker.internal:8000/",
+  PRAXIS_AUTOMATON_TOKEN: "tok",
+  PRAXIS_AUTOMATON_ID: "a1",
+  PRAXIS_VENTURE: "pod_store",
+  PRAXIS_AUTOMATON_NAME: "Print-on-demand store root",
+  PRAXIS_ROLE: "venture_scout",
+  PRAXIS_GENESIS_PROMPT: "You run the store.",
+  PRAXIS_GENERATION: "1",
+  PRAXIS_MAX_CHILD_GENERATIONS: "3",
+  ANTHROPIC_API_KEY: "sk-test",
+};
+
+function status(over: Partial<PraxisStatus> = {}): PraxisStatus {
+  return {
+    tier: "normal",
+    spent_cents: 500,
+    budget_cents: 2000,
+    venture_status: "running",
+    generation: 1,
+    can_have_children: true,
+    playbook: {},
+    ...over,
+  };
+}
+
+describe("settings", () => {
+  it("is off without PRAXIS_URL", () => {
+    expect(isPraxisMode({})).toBe(false);
+    expect(isPraxisMode(ENV)).toBe(true);
+  });
+
+  it("reads the environment with model defaults", () => {
+    const s = loadPraxisSettings(ENV);
+    expect(s.url).toBe("http://host.docker.internal:8000");
+    expect(s.maxChildGenerations).toBe(3);
+    expect(s.model).toBe("claude-haiku-5-5");
+    expect(s.planModel).toBe("claude-sonnet-5-5");
+  });
+
+  it("needs the token", () => {
+    expect(() => loadPraxisSettings({ ...ENV, PRAXIS_AUTOMATON_TOKEN: "" })).toThrow(/TOKEN/);
+  });
+});
+
+describe("api", () => {
+  it("sends the bearer token and surfaces Praxis's refusal", async () => {
+    const fetchImpl = vi.fn(async (_url: string, init: RequestInit) => {
+      expect((init.headers as Record<string, string>).Authorization).toBe("Bearer tok");
+      return new Response(JSON.stringify({ detail: "Today's limit of 2 on etsy is used up." }), {
+        status: 400,
+      });
+    });
+    const api = new PraxisApi({ url: "http://p", token: "tok" }, fetchImpl);
+    await expect(api.submitPost({ platform: "etsy", caption: "x" })).rejects.toThrow(
+      /limit of 2 on etsy/,
+    );
+    await expect(api.submitPost({ platform: "etsy", caption: "x" })).rejects.toBeInstanceOf(
+      PraxisError,
+    );
+    expect(fetchImpl.mock.calls[0][0]).toBe("http://p/api/ventures/agent/posts");
+  });
+});
+
+describe("client", () => {
+  it("turns Praxis's budget and tier into credits", () => {
+    expect(creditsFromStatus(status())).toBe(1500);
+    expect(creditsFromStatus(status({ tier: "low" }))).toBe(50);
+    expect(creditsFromStatus(status({ tier: "paused" }))).toBe(0);
+    expect(creditsFromStatus(status({ venture_status: "paused" }))).toBe(0);
+  });
+
+  it("refuses money and infrastructure", async () => {
+    const client = createPraxisClient({ heartbeat: async () => status() });
+    await expect(client.transferCredits("0xabc", 100)).rejects.toThrow(REFUSED);
+    await expect(client.createSandbox({})).rejects.toThrow(REFUSED);
+    await expect(client.registerDomain("x.com")).rejects.toThrow(REFUSED);
+    await expect(client.exposePort(80)).rejects.toThrow(REFUSED);
+    expect(await client.getCreditsBalance()).toBe(1500);
+  });
+
+  it("asks Praxis for the budget at most once a minute", async () => {
+    let t = 0;
+    const heartbeat = vi.fn(async () => status());
+    const client = createPraxisClient({ heartbeat }, { now: () => t });
+    await client.getCreditsBalance();
+    await client.getCreditsBalance();
+    expect(heartbeat).toHaveBeenCalledTimes(1);
+    t = 61_000;
+    await client.getCreditsBalance();
+    expect(heartbeat).toHaveBeenCalledTimes(2);
+  });
+
+  it("runs commands locally", async () => {
+    const client = createPraxisClient({ heartbeat: async () => status() });
+    const res = await client.exec("echo praxis");
+    expect(res.stdout.trim()).toBe("praxis");
+  });
+});
+
+describe("spend", () => {
+  it("prices Claude models, with Haiku's long-prompt rate", () => {
+    expect(priceCents("claude-sonnet-5-5", 1_000_000, 0)).toBeCloseTo(200);
+    expect(priceCents("claude-haiku-5-5", 100_000, 0)).toBeCloseTo(1);
+    expect(priceCents("claude-haiku-5-5", 200_000, 0)).toBeCloseTo(10);
+    // unknown models are priced high, never low
+    expect(priceCents("mystery", 1_000_000, 0)).toBeCloseTo(800);
+  });
+
+  it("reports whole cents and carries the fraction", async () => {
+    const spend = vi.fn(async () => ({}));
+    const reporter = new SpendReporter({ spend }, 1000);
+    reporter.add(2.6);
+    await reporter.flush();
+    expect(spend).toHaveBeenCalledWith("model", 2, "Claude inference");
+    expect(reporter.pending).toBeCloseTo(0.6);
+  });
+
+  it("keeps the cents when Praxis can't be reached", async () => {
+    const reporter = new SpendReporter({ spend: async () => Promise.reject(new Error("down")) }, 1000);
+    reporter.add(5);
+    await reporter.flush();
+    expect(reporter.pending).toBeCloseTo(5);
+  });
+
+  it("adds every inference call's cost", async () => {
+    const inner: InferenceClient = {
+      chat: async () => ({
+        id: "m",
+        model: "claude-sonnet-5-5",
+        message: { role: "assistant", content: "hi" },
+        usage: { promptTokens: 10_000, completionTokens: 1_000, totalTokens: 11_000 },
+        finishReason: "stop",
+      }),
+      setLowComputeMode: () => {},
+      getDefaultModel: () => "claude-haiku-5-5",
+    };
+    const reporter = new SpendReporter({ spend: async () => ({}) }, 1000);
+    await withSpendReporting(inner, reporter).chat([{ role: "user", content: "x" }]);
+    expect(reporter.pending).toBeCloseTo(3); // 2c input + 1c output
+  });
+});
+
+describe("tools", () => {
+  const api = {
+    heartbeat: vi.fn(async () => status()),
+    requestSpawn: vi.fn(async () => ({ id: "c1", status: "pending", generation: 2 })),
+    submitPost: vi.fn(),
+    readyPosts: vi.fn(async () => []),
+    markPosted: vi.fn(),
+  };
+
+  it("removes money, infrastructure and upstream tools", () => {
+    const tools = applyPraxisTools(createBuiltinTools(""), createPraxisTools(api as any, { maxChildGenerations: 1 }));
+    const names = new Set(tools.map((t) => t.name));
+    for (const removed of REMOVED_TOOLS) expect(names.has(removed)).toBe(false);
+    expect(tools.filter((t) => t.name === "spawn_child")).toHaveLength(1);
+    expect(names.has("praxis_submit_post")).toBe(true);
+    expect(names.has("exec")).toBe(true);
+  });
+
+  it("sends spawn requests to Praxis for Blake's approval", async () => {
+    const spawn = createPraxisTools(api as any, { maxChildGenerations: 1 }).find((t) => t.name === "spawn_child")!;
+    const out = await spawn.execute(
+      { name: "lister", role: "storefront", purpose: "Write listings", genesis_prompt: "You write listings." },
+      {} as any,
+    );
+    expect(out).toMatch(/Blake approves/);
+    expect(api.requestSpawn).toHaveBeenCalledWith(expect.objectContaining({ role: "storefront", budget_cents: 1000 }));
+  });
+
+  it("refuses children past the generation limit without calling Praxis", async () => {
+    api.requestSpawn.mockClear();
+    const spawn = createPraxisTools(api as any, { maxChildGenerations: 0 }).find((t) => t.name === "spawn_child")!;
+    expect(await spawn.execute({ name: "x", role: "publisher", purpose: "p", genesis_prompt: "g" }, {} as any)).toMatch(/can't have helpers/);
+    expect(api.requestSpawn).not.toHaveBeenCalled();
+  });
+});
+
+describe("routing and config", () => {
+  it("plans with the plan model and drops to the agent model when low", () => {
+    const m = praxisRoutingMatrix("claude-haiku-5-5", "claude-sonnet-5-5");
+    expect(m.normal.planning.candidates[0]).toBe("claude-sonnet-5-5");
+    expect(m.normal.agent_turn.candidates).toEqual(["claude-haiku-5-5"]);
+    expect(m.low_compute.planning.candidates).toEqual(["claude-haiku-5-5"]);
+    expect(m.dead.agent_turn.candidates).toEqual([]);
+  });
+
+  it("builds a config with no money and no Conway", () => {
+    const cfg = praxisConfig(loadPraxisSettings(ENV), ENV);
+    expect(cfg.treasuryPolicy).toEqual(ZERO_TREASURY);
+    expect(cfg.sandboxId).toBe("");
+    expect(cfg.socialRelayUrl).toBeUndefined();
+    expect(cfg.genesisPrompt).toBe("You run the store.");
+    expect(() => praxisConfig(loadPraxisSettings(ENV), { ...ENV, ANTHROPIC_API_KEY: "" })).toThrow();
+  });
+
+  it("never sends sampling parameters to current Claude models", () => {
+    expect(acceptsNoSampling("claude-haiku-5-5")).toBe(true);
+    expect(acceptsNoSampling("claude-sonnet-5-5")).toBe(true);
+    expect(acceptsNoSampling("claude-sonnet-4-6")).toBe(false);
+  });
+});
+
+describe("protected files", () => {
+  it("protects every policy rule and the Praxis supervision code", () => {
+    expect(isProtectedFile("/app/src/agent/policy-rules/financial.ts")).toBe(true);
+    expect(isProtectedFile("/app/dist/agent/policy-rules/financial.js")).toBe(true);
+    expect(isProtectedFile("/app/src/praxis/spend.ts")).toBe(true);
+    expect(isProtectedFile("/app/src/praxis/tools.ts")).toBe(true);
+    expect(isProtectedFile("/app/dist/index.js")).toBe(true);
+  });
+
+  it("leaves the agent's own files alone", () => {
+    expect(isProtectedFile("/root/work/index.ts")).toBe(false);
+    expect(isProtectedFile("/root/work/notes.md")).toBe(false);
+  });
+});

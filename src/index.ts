@@ -35,6 +35,10 @@ import { createLogger, setGlobalLogLevel, StructuredLogger } from "./observabili
 import { prettySink } from "./observability/pretty-sink.js";
 import { bootstrapTopup } from "./conway/topup.js";
 import { randomUUID } from "crypto";
+import { startPraxisRuntime } from "./praxis/runtime.js";
+import { praxisConfig } from "./praxis/config.js";
+import { createPraxisClient } from "./praxis/client.js";
+import { withSpendReporting } from "./praxis/spend.js";
 import { keccak256, toHex } from "viem";
 
 const logger = createLogger("main");
@@ -186,8 +190,18 @@ Version:    ${config.version}
 async function run(): Promise<void> {
   logger.info(`[${new Date().toISOString()}] Conway Automaton v${VERSION} starting...`);
 
+  // Praxis mode: supervised by Praxis, configured from the environment, no Conway.
+  const praxis = startPraxisRuntime(process.env, (err: any) =>
+    logger.warn(`[PRAXIS] Spend report failed, will retry: ${err?.message ?? err}`),
+  );
+  if (praxis) {
+    logger.info(
+      `[PRAXIS] Running under Praxis as ${praxis.settings.name} (${praxis.settings.venture}, generation ${praxis.settings.generation}).`,
+    );
+  }
+
   // Load config — first run triggers interactive setup wizard
-  let config = loadConfig();
+  let config = praxis ? praxisConfig(praxis.settings) : loadConfig();
   if (!config) {
     const { runSetupWizard } = await import("./setup/wizard.js");
     config = await runSetupWizard();
@@ -196,7 +210,7 @@ async function run(): Promise<void> {
   // Load wallet (chain-aware)
   const { account, chainIdentity, chainType: walletChainType } = await getWallet();
   const resolvedChainType = config.chainType || walletChainType || "evm";
-  const apiKey = config.conwayApiKey || loadApiKeyFromConfig();
+  const apiKey = praxis ? "praxis" : config.conwayApiKey || loadApiKeyFromConfig();
   if (!apiKey) {
     logger.error("No API key found. Run: automaton --provision");
     process.exit(1);
@@ -239,15 +253,17 @@ async function run(): Promise<void> {
   }
 
   // Create Conway client
-  const conway = createConwayClient({
-    apiUrl: config.conwayApiUrl,
-    apiKey,
-    sandboxId: config.sandboxId,
-  });
+  const conway = praxis
+    ? createPraxisClient(praxis.api)
+    : createConwayClient({
+        apiUrl: config.conwayApiUrl,
+        apiKey,
+        sandboxId: config.sandboxId,
+      });
 
-  // Register automaton identity (one-time, immutable)
+  // Register automaton identity (one-time, immutable). Praxis keeps its own registry.
   const registrationState = db.getIdentity("conwayRegistrationStatus");
-  if (registrationState !== "registered") {
+  if (!praxis && registrationState !== "registered") {
     try {
       const genesisPromptHash = config.genesisPrompt
         ? keccak256(toHex(config.genesisPrompt))
@@ -284,7 +300,7 @@ async function run(): Promise<void> {
   // "gpt-oss:120b" route to Ollama based on their registered provider, not heuristics.
   const modelRegistry = new ModelRegistry(db.raw);
   modelRegistry.initialize();
-  const inference = createInferenceClient({
+  const baseInference = createInferenceClient({
     apiUrl: config.conwayApiUrl,
     apiKey,
     defaultModel: config.inferenceModel,
@@ -295,6 +311,8 @@ async function run(): Promise<void> {
     ollamaBaseUrl,
     getModelProvider: (modelId) => modelRegistry.get(modelId)?.provider,
   });
+  // Under Praxis every inference call's cost is reported against the budget.
+  const inference = praxis ? withSpendReporting(baseInference, praxis.spend) : baseInference;
 
   if (ollamaBaseUrl) {
     logger.info(`[${new Date().toISOString()}] Ollama backend: ${ollamaBaseUrl}`);
@@ -338,7 +356,8 @@ async function run(): Promise<void> {
 
   // Bootstrap topup: buy minimum credits ($5) from USDC so the agent can start.
   // The agent decides larger topups itself via the topup_credits tool.
-  try {
+  // Under Praxis there is no wallet money and nothing to buy: Praxis pays the bills.
+  if (!praxis) try {
     let bootstrapTimer: ReturnType<typeof setTimeout>;
     const bootstrapTimeout = new Promise<null>((_, reject) => {
       bootstrapTimer = setTimeout(() => reject(new Error("bootstrap topup timed out")), 15_000);
@@ -387,9 +406,34 @@ async function run(): Promise<void> {
   heartbeat.start();
   logger.info(`[${new Date().toISOString()}] Heartbeat daemon started.`);
 
+  // Praxis heartbeat: report spend and check in. Praxis stops an automaton that stays
+  // silent for 30 minutes, so this runs every few minutes whatever the agent is doing.
+  let praxisTimer: ReturnType<typeof setInterval> | undefined;
+  if (praxis) {
+    const checkIn = async () => {
+      try {
+        await praxis.spend.flush();
+        const status = await praxis.api.heartbeat();
+        if (status.tier === "paused" || status.venture_status !== "running") {
+          logger.warn(`[PRAXIS] Venture is ${status.venture_status} (tier ${status.tier}); sleeping.`);
+          db.setAgentState("sleeping");
+        }
+      } catch (err: any) {
+        logger.warn(`[PRAXIS] Heartbeat failed: ${err?.message ?? err}`);
+      }
+    };
+    await checkIn();
+    praxisTimer = setInterval(checkIn, praxis.settings.heartbeatMs);
+  }
+
   // Handle graceful shutdown
-  const shutdown = () => {
+  const shutdown = async () => {
     logger.info(`[${new Date().toISOString()}] Shutting down...`);
+    if (praxisTimer) clearInterval(praxisTimer);
+    if (praxis) {
+      // Report the last spend before the container goes (give up after 3 seconds).
+      await Promise.race([praxis.spend.flush(), new Promise((r) => setTimeout(r, 3_000))]);
+    }
     heartbeat.stop();
     db.setAgentState("sleeping");
     db.close();

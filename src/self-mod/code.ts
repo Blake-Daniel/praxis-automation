@@ -76,6 +76,42 @@ const PROTECTED_FILES: readonly string[] = Object.freeze([
   "agent/policy-engine.js",
   "agent/policy-rules/index.ts",
   "agent/policy-rules/index.js",
+  // Every policy rule, including the treasury rules in financial.ts (upstream left these open)
+  "agent/policy-rules/authority.ts",
+  "agent/policy-rules/authority.js",
+  "agent/policy-rules/command-safety.ts",
+  "agent/policy-rules/command-safety.js",
+  "agent/policy-rules/financial.ts",
+  "agent/policy-rules/financial.js",
+  "agent/policy-rules/path-protection.ts",
+  "agent/policy-rules/path-protection.js",
+  "agent/policy-rules/rate-limits.ts",
+  "agent/policy-rules/rate-limits.js",
+  "agent/policy-rules/validation.ts",
+  "agent/policy-rules/validation.js",
+  // Praxis supervision: settings, API client, spend reporting, tools, routing, runtime
+  "praxis/settings.ts",
+  "praxis/settings.js",
+  "praxis/api.ts",
+  "praxis/api.js",
+  "praxis/client.ts",
+  "praxis/client.js",
+  "praxis/spend.ts",
+  "praxis/spend.js",
+  "praxis/tools.ts",
+  "praxis/tools.js",
+  "praxis/routing.ts",
+  "praxis/routing.js",
+  "praxis/runtime.ts",
+  "praxis/runtime.js",
+  // The loop and entry point wire Praxis in
+  "agent/loop.ts",
+  "agent/loop.js",
+  "dist/index.js", // the built entry point the container runs
+  "inference/router.ts",
+  "inference/router.js",
+  "conway/inference.ts",
+  "conway/inference.js",
 ]);
 
 /**
