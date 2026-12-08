@@ -1,0 +1,111 @@
+/**
+ * Client for the Praxis automaton endpoints (/api/ventures/agent/*).
+ *
+ * The automaton's bearer token only lets it report on itself: heartbeat, spend, spawn
+ * requests (which wait for Blake) and posts (which go to Blake's review deck).
+ */
+
+import type { PraxisSettings } from "./settings.js";
+
+export interface PraxisStatus {
+  tier: "normal" | "low" | "paused";
+  spent_cents: number;
+  budget_cents: number;
+  venture_status: string;
+  generation: number;
+  can_have_children: boolean;
+  playbook: Record<string, unknown>;
+}
+
+export interface SpawnRequest {
+  name: string;
+  role: "venture_scout" | "content_studio" | "publisher" | "storefront";
+  purpose: string;
+  genesis_prompt: string;
+  budget_cents: number;
+}
+
+export interface PostRequest {
+  platform: string;
+  caption: string;
+  media_url?: string;
+  link_url?: string;
+  flags?: string[];
+}
+
+export interface ReviewItem {
+  id: string;
+  platform: string;
+  caption: string;
+  media_url?: string | null;
+  link_url?: string | null;
+  status: string;
+  flags?: string[];
+}
+
+export class PraxisError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+  ) {
+    super(message);
+    this.name = "PraxisError";
+  }
+}
+
+type FetchLike = (url: string, init: RequestInit) => Promise<Response>;
+
+export class PraxisApi {
+  constructor(
+    private readonly settings: Pick<PraxisSettings, "url" | "token">,
+    private readonly fetchImpl: FetchLike = (url, init) => fetch(url, init),
+  ) {}
+
+  private async call<T>(method: "GET" | "POST", path: string, body?: unknown): Promise<T> {
+    const resp = await this.fetchImpl(`${this.settings.url}/api/ventures/agent${path}`, {
+      method,
+      headers: {
+        Authorization: `Bearer ${this.settings.token}`,
+        "Content-Type": "application/json",
+      },
+      body: body === undefined ? undefined : JSON.stringify(body),
+      signal: AbortSignal.timeout(30_000),
+    });
+    const text = await resp.text();
+    if (!resp.ok) {
+      let detail = text;
+      try {
+        detail = JSON.parse(text)?.detail ?? text;
+      } catch {
+        // keep the raw text
+      }
+      throw new PraxisError(`Praxis said no (${resp.status}): ${detail}`, resp.status);
+    }
+    return (text ? JSON.parse(text) : {}) as T;
+  }
+
+  heartbeat(note?: string): Promise<PraxisStatus> {
+    return this.call("POST", "/heartbeat", { note: note ?? null });
+  }
+
+  spend(category: string, amountCents: number, note?: string): Promise<Record<string, unknown>> {
+    return this.call("POST", "/spend", { category, amount_cents: amountCents, note: note ?? null });
+  }
+
+  requestSpawn(req: SpawnRequest): Promise<{ id: string; status: string; generation: number }> {
+    return this.call("POST", "/spawn", req);
+  }
+
+  submitPost(req: PostRequest): Promise<ReviewItem> {
+    return this.call("POST", "/posts", req);
+  }
+
+  async readyPosts(): Promise<ReviewItem[]> {
+    const res = await this.call<{ items: ReviewItem[] }>("GET", "/posts/ready");
+    return res.items ?? [];
+  }
+
+  markPosted(itemId: string): Promise<ReviewItem> {
+    return this.call("POST", `/posts/${encodeURIComponent(itemId)}/posted`);
+  }
+}
