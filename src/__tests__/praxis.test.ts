@@ -186,6 +186,17 @@ describe("tools", () => {
     for (const n of ["praxis_make_image", "praxis_make_voiceover"]) expect(tools.some((t) => t.name === n)).toBe(true);
   });
 
+  it("makes coloring-book interiors and covers through Praxis", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const interior = tools.find((t) => t.name === "praxis_make_book_interior")!;
+    const pages = Array.from({ length: 12 }, (_, i) => `p${i}`);
+    await interior.execute({ page_ids: pages, title: "Cozy Corners" }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("book", { page_ids: pages, title: "Cozy Corners" });
+    const cover = tools.find((t) => t.name === "praxis_make_book_cover")!;
+    await cover.execute({ front_id: "f", pages: 26, title: "Cozy Corners" }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("cover", { front_id: "f", pages: 26, title: "Cozy Corners" });
+  });
+
   it("fetches campaign footage through Praxis and points documents at a readable url", async () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
     const fetchTool = tools.find((t) => t.name === "praxis_fetch_footage")!;

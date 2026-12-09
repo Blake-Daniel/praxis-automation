@@ -7,7 +7,7 @@
  */
 
 import type { AutomatonTool } from "../types.js";
-import type { PraxisApi, SpawnRequest } from "./api.js";
+import type { MediaKind, PraxisApi, SpawnRequest } from "./api.js";
 import type { PraxisSettings } from "./settings.js";
 
 /** Built-in tools that do not exist under Praxis. */
@@ -134,7 +134,7 @@ export function createPraxisTools(
       parameters: {
         type: "object",
         properties: {
-          platform: { type: "string", description: "e.g. pinterest, instagram, tiktok, youtube, whop, etsy" },
+          platform: { type: "string", description: "e.g. pinterest, instagram, tiktok, youtube, whop, etsy, kdp" },
           caption: { type: "string", description: "Caption, description or listing text" },
           media_url: { type: "string", description: "The url a praxis_make_* tool returned, or an https URL" },
           link_url: { type: "string", description: "https URL the post links to" },
@@ -236,6 +236,30 @@ export function createPraxisTools(
         caption: { type: "string", description: "Top caption, e.g. 'Ad · Warzone Season 1'" },
       },
       ["source_url", "start", "end"]),
+    mediaTool(api, "praxis_make_book_interior", "book",
+      "Coloring books: turn 12 to 100 of your page images (ids from praxis_make_image, in order) " +
+        "into a print-ready Amazon KDP interior PDF: 8.5 x 11 in, 300 dpi, pure black lines, a " +
+        "blank back after every page, optional title page. Free. Returns its url and page count; " +
+        "use that page count for the cover.",
+      {
+        page_ids: { type: "array", items: { type: "string" }, description: "Page image ids, in book order" },
+        title: { type: "string", description: "Optional title for a 'This book belongs to' first page" },
+      },
+      ["page_ids"]),
+    mediaTool(api, "praxis_make_book_cover", "cover",
+      "Coloring books: make the full-wrap KDP paperback cover PDF (back, spine, front) with the " +
+        "right spine width, from a front image you made (aspect 3:4; keep its top third simple, " +
+        "the title goes there). Free. Returns the cover PDF url and a preview_url PNG: submit " +
+        "the book with media_url = preview_url and both PDF urls in the caption.",
+      {
+        front_id: { type: "string", description: "Image id for the front cover art" },
+        pages: { type: "number", description: "Page count from praxis_make_book_interior" },
+        title: { type: "string" },
+        subtitle: { type: "string" },
+        author: { type: "string", description: "Brand or pen name on the front" },
+        back_text: { type: "string", description: "Short back-cover description, under 900 characters" },
+      },
+      ["front_id", "pages", "title"]),
     {
       name: "praxis_ready_posts",
       description: "List posts Blake approved (or that passed sampling) and that you may publish now.",
@@ -272,7 +296,7 @@ export function createPraxisTools(
 function mediaTool(
   api: Pick<PraxisApi, "makeMedia">,
   name: string,
-  kind: "image" | "voice" | "video" | "clip",
+  kind: MediaKind,
   description: string,
   properties: Record<string, unknown>,
   required: string[],

@@ -23,7 +23,12 @@ export interface MediaFile {
   url: string;
   seconds: number | null;
   cents: number;
+  pages?: number;
+  preview_url?: string;
+  spine_inches?: number;
 }
+
+export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover";
 
 export interface FootageFile {
   id: string;
@@ -127,7 +132,7 @@ export class PraxisApi {
   }
 
   /** Images, voiceovers and videos are made by Praxis with Blake's keys; this returns its file. */
-  makeMedia(kind: "image" | "voice" | "video" | "clip", body: Record<string, unknown>): Promise<MediaFile> {
+  makeMedia(kind: MediaKind, body: Record<string, unknown>): Promise<MediaFile> {
     // Video renders and model calls take longer than a check-in.
     return this.call("POST", `/media/${kind}`, body, 300_000);
   }
