@@ -54,7 +54,7 @@ const ROLES: SpawnRequest["role"][] = ["venture_scout", "content_studio", "publi
 const DEFAULT_CHILD_BUDGET_CENTS = 1000;
 
 export function createPraxisTools(
-  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia">,
+  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl">,
   settings: Pick<PraxisSettings, "maxChildGenerations">,
 ): AutomatonTool[] {
   return [
@@ -191,11 +191,46 @@ export function createPraxisTools(
         voiceover_id: { type: "string", description: "Optional id from praxis_make_voiceover" },
       },
       ["scenes"]),
+    {
+      name: "praxis_fetch_footage",
+      description:
+        "Have Praxis download a campaign's footage or guide onto the Mac: Google Drive folders, " +
+        "files and Docs (Docs come back as text), Twitch VODs and YouTube videos, or a direct " +
+        "file link. For a long stream give start/end in seconds to fetch only that window. " +
+        "Returns the files with a url: pass a video's url to praxis_cut_clip as source_url, and " +
+        "read a document with curl on its read_url. 20 fetches a day. A link that is a web page " +
+        "needing a sign-in is refused: tell Blake in your note which one.",
+      category: "conway",
+      riskLevel: "caution",
+      parameters: {
+        type: "object",
+        properties: {
+          url: { type: "string", description: "The campaign's https link" },
+          start: { type: "number", description: "Optional: seconds into a stream to start" },
+          end: { type: "number", description: "Optional: seconds into a stream to stop" },
+        },
+        required: ["url"],
+      },
+      execute: async (args) => {
+        try {
+          const body: { url: string; start?: number; end?: number } = { url: String(args.url) };
+          if (args.start !== undefined) body.start = Number(args.start);
+          if (args.end !== undefined) body.end = Number(args.end);
+          const files = await api.fetchFootage(body);
+          return JSON.stringify(
+            files.map((f) => (f.kind === "document" ? { ...f, read_url: api.fileUrl(f.url) } : f)),
+          );
+        } catch (err: any) {
+          return `Praxis couldn't fetch it: ${err?.message ?? err}`;
+        }
+      },
+    },
     mediaTool(api, "praxis_cut_clip", "clip",
-      "Cut a vertical clip (max 90 seconds) from footage a campaign provides at an https link, " +
-        "with a caption on top (put the ad disclosure there). Only use footage the brief allows.",
+      "Cut a vertical clip (max 90 seconds) from campaign footage, with a caption on top (put " +
+        "the disclosure there). Use a video url from praxis_fetch_footage (/media/...) or a " +
+        "direct https file link. Only use footage the brief allows.",
       {
-        source_url: { type: "string", description: "https link to the campaign's footage file" },
+        source_url: { type: "string", description: "/media/... from praxis_fetch_footage, or an https file link" },
         start: { type: "number", description: "Start, in seconds" },
         end: { type: "number", description: "End, in seconds" },
         caption: { type: "string", description: "Top caption, e.g. 'Ad · Warzone Season 1'" },
