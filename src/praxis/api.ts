@@ -25,6 +25,14 @@ export interface MediaFile {
   cents: number;
 }
 
+export interface FootageFile {
+  id: string;
+  url: string;
+  name: string;
+  kind: "video" | "image" | "audio" | "document";
+  bytes: number;
+}
+
 export interface SpawnRequest {
   name: string;
   role: "venture_scout" | "content_studio" | "publisher" | "storefront";
@@ -122,6 +130,17 @@ export class PraxisApi {
   makeMedia(kind: "image" | "voice" | "video" | "clip", body: Record<string, unknown>): Promise<MediaFile> {
     // Video renders and model calls take longer than a check-in.
     return this.call("POST", `/media/${kind}`, body, 300_000);
+  }
+
+  /** Praxis downloads a campaign's footage onto the Mac. Long VODs can take many minutes. */
+  async fetchFootage(body: { url: string; start?: number; end?: number }): Promise<FootageFile[]> {
+    const out = await this.call<{ files: FootageFile[] }>("POST", "/media/fetch", body, 1_800_000);
+    return out.files;
+  }
+
+  /** Where a /media/... file can be read from inside this container. */
+  fileUrl(path: string): string {
+    return `${this.settings.url}${path}`;
   }
 
   markPosted(itemId: string): Promise<ReviewItem> {

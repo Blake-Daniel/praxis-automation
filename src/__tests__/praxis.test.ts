@@ -167,6 +167,11 @@ describe("tools", () => {
     readyPosts: vi.fn(async () => []),
     markPosted: vi.fn(),
     makeMedia: vi.fn(async (kind: string) => ({ id: "m1", kind, url: "/media/ai_reels/m1.mp4", seconds: 12, cents: 0 })),
+    fetchFootage: vi.fn(async () => [
+      { id: "f1", url: "/media/clipping/f1.mp4", name: "trailer.mp4", kind: "video", bytes: 10 },
+      { id: "f2", url: "/media/clipping/f2.txt", name: "rules.txt", kind: "document", bytes: 5 },
+    ]),
+    fileUrl: (p: string) => `http://host.docker.internal:8000${p}`,
   };
 
   it("asks Praxis to make media and returns its url", async () => {
@@ -179,6 +184,28 @@ describe("tools", () => {
     api.makeMedia.mockRejectedValueOnce(new Error("Footage must come from an https:// link"));
     expect(await clip.execute({ source_url: "file:///x", start: 0, end: 5 }, {} as any)).toMatch(/couldn't make it/);
     for (const n of ["praxis_make_image", "praxis_make_voiceover"]) expect(tools.some((t) => t.name === n)).toBe(true);
+  });
+
+  it("fetches campaign footage through Praxis and points documents at a readable url", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const fetchTool = tools.find((t) => t.name === "praxis_fetch_footage")!;
+    const out = JSON.parse(
+      await fetchTool.execute({ url: "https://www.twitch.tv/videos/1", start: 0, end: 600 }, {} as any),
+    );
+    expect(api.fetchFootage).toHaveBeenCalledWith({ url: "https://www.twitch.tv/videos/1", start: 0, end: 600 });
+    expect(out[0].url).toBe("/media/clipping/f1.mp4");
+    expect(out[0].read_url).toBeUndefined();
+    expect(out[1].read_url).toBe("http://host.docker.internal:8000/media/clipping/f2.txt");
+    api.fetchFootage.mockRejectedValueOnce(new Error("That link is a web page"));
+    expect(await fetchTool.execute({ url: "https://f.io/x" }, {} as any)).toMatch(/couldn't fetch it: That link is a web page/);
+  });
+
+  it("gives footage fetches a 30 minute timeout", async () => {
+    const fetchImpl = vi.fn(async () => new Response(JSON.stringify({ files: [] }), { status: 200 }));
+    const real = new PraxisApi({ url: "http://p", token: "t" }, fetchImpl as any);
+    expect(await real.fetchFootage({ url: "https://youtu.be/a" })).toEqual([]);
+    expect(fetchImpl.mock.calls[0][0]).toBe("http://p/api/ventures/agent/media/fetch");
+    expect(real.fileUrl("/media/clipping/a.txt")).toBe("http://p/media/clipping/a.txt");
   });
 
   it("gives media calls a longer timeout than check-ins", async () => {
