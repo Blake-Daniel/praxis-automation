@@ -54,7 +54,7 @@ const ROLES: SpawnRequest["role"][] = ["venture_scout", "content_studio", "publi
 const DEFAULT_CHILD_BUDGET_CENTS = 1000;
 
 export function createPraxisTools(
-  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted">,
+  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia">,
   settings: Pick<PraxisSettings, "maxChildGenerations">,
 ): AutomatonTool[] {
   return [
@@ -127,7 +127,8 @@ export function createPraxisTools(
       name: "praxis_submit_post",
       description:
         "Send a post or listing to Blake's review deck. Nothing is published until Praxis " +
-        "lists it as ready. Links and media must be https URLs.",
+        "lists it as ready. media_url is a file you made with the praxis_make_* tools " +
+        "(/media/...) or an https URL; link_url must be https.",
       category: "conway",
       riskLevel: "caution",
       parameters: {
@@ -135,7 +136,7 @@ export function createPraxisTools(
         properties: {
           platform: { type: "string", description: "e.g. pinterest, instagram, tiktok, youtube, whop, etsy" },
           caption: { type: "string", description: "Caption, description or listing text" },
-          media_url: { type: "string", description: "https URL of the image or video" },
+          media_url: { type: "string", description: "The url a praxis_make_* tool returned, or an https URL" },
           link_url: { type: "string", description: "https URL the post links to" },
           flags: { type: "array", items: { type: "string" }, description: "Anything Blake should check" },
         },
@@ -156,6 +157,50 @@ export function createPraxisTools(
         }
       },
     },
+    mediaTool(api, "praxis_make_image", "image",
+      "Make an original image for a draft (pin graphic, video scene, thumbnail). Describe it " +
+        "plainly; never ask for a real product's photo, a logo or a real person. Costs about 4 " +
+        "cents and counts against your budget. Returns an id and url.",
+      {
+        prompt: { type: "string", description: "What the image shows, its style and any short text on it" },
+        aspect: { type: "string", description: "1:1, 2:3 (pins), 3:4, 9:16 (reels) or 16:9" },
+      },
+      ["prompt"]),
+    mediaTool(api, "praxis_make_voiceover", "voice",
+      "Turn a script into a spoken voiceover (mp3). Under 2,500 characters. Returns an id, url " +
+        "and its length in seconds.",
+      { text: { type: "string", description: "Exactly what the voice says" } },
+      ["text"]),
+    mediaTool(api, "praxis_make_video", "video",
+      "Put together a vertical 1080x1920 video: each scene is one of your images with a short " +
+        "caption. With a voiceover the scenes stretch to its length. Up to 12 scenes, 90 seconds. " +
+        "Returns the video's url to use as media_url.",
+      {
+        scenes: {
+          type: "array",
+          items: {
+            type: "object",
+            properties: {
+              image_id: { type: "string" },
+              text: { type: "string", description: "On-screen caption, under 120 characters" },
+              seconds: { type: "number" },
+            },
+            required: ["image_id"],
+          },
+        },
+        voiceover_id: { type: "string", description: "Optional id from praxis_make_voiceover" },
+      },
+      ["scenes"]),
+    mediaTool(api, "praxis_cut_clip", "clip",
+      "Cut a vertical clip (max 90 seconds) from footage a campaign provides at an https link, " +
+        "with a caption on top (put the ad disclosure there). Only use footage the brief allows.",
+      {
+        source_url: { type: "string", description: "https link to the campaign's footage file" },
+        start: { type: "number", description: "Start, in seconds" },
+        end: { type: "number", description: "End, in seconds" },
+        caption: { type: "string", description: "Top caption, e.g. 'Ad · Warzone Season 1'" },
+      },
+      ["source_url", "start", "end"]),
     {
       name: "praxis_ready_posts",
       description: "List posts Blake approved (or that passed sampling) and that you may publish now.",
@@ -187,6 +232,31 @@ export function createPraxisTools(
       },
     },
   ];
+}
+
+function mediaTool(
+  api: Pick<PraxisApi, "makeMedia">,
+  name: string,
+  kind: "image" | "voice" | "video" | "clip",
+  description: string,
+  properties: Record<string, unknown>,
+  required: string[],
+): AutomatonTool {
+  return {
+    name,
+    description,
+    category: "conway",
+    riskLevel: "caution",
+    parameters: { type: "object", properties, required },
+    execute: async (args) => {
+      try {
+        const file = await api.makeMedia(kind, args as Record<string, unknown>);
+        return JSON.stringify(file);
+      } catch (err: any) {
+        return `Praxis couldn't make it: ${err?.message ?? err}`;
+      }
+    },
+  };
 }
 
 /** Replace the built-in tool list with the Praxis one. */
