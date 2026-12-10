@@ -7,7 +7,7 @@
  */
 
 import type { AutomatonTool } from "../types.js";
-import type { MediaKind, PraxisApi, SpawnRequest } from "./api.js";
+import type { MediaKind, PostFields, PraxisApi, SpawnRequest } from "./api.js";
 import type { PraxisSettings } from "./settings.js";
 
 /** Built-in tools that do not exist under Praxis. */
@@ -128,7 +128,12 @@ export function createPraxisTools(
       description:
         "Send a post or listing to Blake's review deck. Nothing is published until Praxis " +
         "lists it as ready. media_url is a file you made with the praxis_make_* tools " +
-        "(/media/...) or an https URL; link_url must be https.",
+        "(/media/...) or an https URL; link_url must be https. Fill fields with everything the " +
+        "platform's upload form asks for, so Blake can paste each one: a Pinterest pin needs " +
+        "fields.title (max 100 chars), fields.alt_text (what the image shows, for screen " +
+        "readers, max 500), fields.board (the board name) and up to 10 fields.topics; its " +
+        "caption is the pin description (max 800, with the affiliate disclosure). YouTube " +
+        "needs fields.title too.",
       category: "conway",
       riskLevel: "caution",
       parameters: {
@@ -139,6 +144,17 @@ export function createPraxisTools(
           media_url: { type: "string", description: "The url a praxis_make_* tool returned, or an https URL" },
           link_url: { type: "string", description: "https URL the post links to" },
           flags: { type: "array", items: { type: "string" }, description: "Anything Blake should check" },
+          fields: {
+            type: "object",
+            description: "The platform form's other fields",
+            properties: {
+              title: { type: "string", description: "Pin or video title" },
+              alt_text: { type: "string", description: "Pinterest: what the image shows, plainly" },
+              board: { type: "string", description: "Pinterest board name" },
+              board_section: { type: "string", description: "Optional board section" },
+              topics: { type: "array", items: { type: "string" }, description: "Pinterest tagged topics, up to 10" },
+            },
+          },
         },
         required: ["platform", "caption"],
       },
@@ -150,6 +166,7 @@ export function createPraxisTools(
             media_url: args.media_url ? String(args.media_url) : undefined,
             link_url: args.link_url ? String(args.link_url) : undefined,
             flags: Array.isArray(args.flags) ? args.flags.map(String) : undefined,
+            fields: args.fields && typeof args.fields === "object" ? (args.fields as PostFields) : undefined,
           });
           return `Submitted (id ${item.id}, status ${item.status}).`;
         } catch (err: any) {
