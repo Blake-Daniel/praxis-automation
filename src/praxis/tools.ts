@@ -175,9 +175,9 @@ export function createPraxisTools(
     {
       name: "praxis_find_stock_video",
       description:
-        "Search free Pexels stock video (vertical) for real moving footage: people working, " +
-        "phones, offices, kitchens, cities. Free; 40 searches a day. Returns pexels_id, length, " +
-        "a preview image and the credit. Then call praxis_get_stock_video with the pexels_id.",
+        "Search free Pixabay stock video for real moving footage: people working, " +
+        "phones, offices, kitchens, cities. Free; 40 searches a day. Returns stock_id, length, " +
+        "a preview image and the credit. Then call praxis_get_stock_video with the stock_id.",
       category: "conway",
       riskLevel: "safe",
       parameters: {
@@ -198,11 +198,11 @@ export function createPraxisTools(
       },
     },
     mediaTool(api, "praxis_get_stock_video", "stock",
-      "Download a Pexels clip into your venture, cropped to 1080x1920, sound removed, at most 30 " +
+      "Download a Pixabay clip into your venture, cropped to 1080x1920, sound removed, at most 30 " +
         "seconds. Free. Returns an id for praxis_make_video and a credit line: put the credit " +
         "in the post's caption.",
-      { pexels_id: { type: "number", description: "From praxis_find_stock_video" } },
-      ["pexels_id"]),
+      { stock_id: { type: "number", description: "From praxis_find_stock_video" } },
+      ["stock_id"]),
     mediaTool(api, "praxis_make_ai_clip", "ai-clip",
       "Make a short AI video clip (vertical, about 8-10 seconds) for a shot stock footage can't " +
         "cover. Costs about $1 per clip; your venture has $5 a month for these, so use stock " +

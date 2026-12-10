@@ -32,7 +32,7 @@ export interface MediaFile {
 export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "stock" | "ai-clip";
 
 export interface StockResult {
-  pexels_id: number;
+  stock_id: number;
   seconds: number;
   width: number;
   height: number;
@@ -148,7 +148,7 @@ export class PraxisApi {
     return this.call("POST", `/media/${kind}`, body, 300_000);
   }
 
-  /** Search free Pexels stock video (portrait). */
+  /** Search free Pixabay stock video. */
   async stockSearch(query: string, count?: number): Promise<StockResult[]> {
     const out = await this.call<{ results: StockResult[] }>("POST", "/media/stock/search", { query, count: count ?? 6 });
     return out.results;

@@ -172,7 +172,7 @@ describe("tools", () => {
       { id: "f2", url: "/media/clipping/f2.txt", name: "rules.txt", kind: "document", bytes: 5 },
     ]),
     fileUrl: (p: string) => `http://host.docker.internal:8000${p}`,
-    stockSearch: vi.fn(async () => [{ pexels_id: 42, seconds: 8, credit: "Video by Ana on Pexels" }]),
+    stockSearch: vi.fn(async () => [{ stock_id: 42, seconds: 8, credit: "Video by Ana on Pixabay" }]),
   };
 
   it("asks Praxis to make media and returns its url", async () => {
@@ -191,10 +191,10 @@ describe("tools", () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
     const find = tools.find((t) => t.name === "praxis_find_stock_video")!;
     const found = JSON.parse(await find.execute({ query: "barista" }, {} as any));
-    expect(found[0].pexels_id).toBe(42);
+    expect(found[0].stock_id).toBe(42);
     expect(api.stockSearch).toHaveBeenCalledWith("barista", undefined);
-    await tools.find((t) => t.name === "praxis_get_stock_video")!.execute({ pexels_id: 42 }, {} as any);
-    expect(api.makeMedia).toHaveBeenCalledWith("stock", { pexels_id: 42 });
+    await tools.find((t) => t.name === "praxis_get_stock_video")!.execute({ stock_id: 42 }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("stock", { stock_id: 42 });
     await tools.find((t) => t.name === "praxis_make_ai_clip")!.execute({ prompt: "A barista pours" }, {} as any);
     expect(api.makeMedia).toHaveBeenCalledWith("ai-clip", { prompt: "A barista pours" });
   });
