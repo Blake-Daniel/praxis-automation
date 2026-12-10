@@ -371,6 +371,32 @@ export function createPraxisTools(
         back_text: { type: "string", description: "Short back-cover description, under 900 characters" },
       },
       ["front_id", "pages", "title"]),
+    mediaTool(api, "praxis_make_photo_book", "photobook",
+      "Memorial books (Heartbeat at My Feet): lay out a print-ready 10 x 10 in layflat book " +
+        "from the owner's own photos (ids Blake imported) and the story you wrote from their " +
+        "interview. 24 to 80 pages, even. Layouts: title (pet's name as heading, years or a " +
+        "line as text, optional photo), full_photo (photo edge to edge, optional 1-2 line " +
+        "caption), photo_text (photo above a passage, optional heading), text (a page of " +
+        "story), closing (short last words, optional small photo). Never invent memories. " +
+        "Free. Returns the print PDF url, a preview_url proof PDF and any photo warnings: fix " +
+        "every warning (use that photo smaller or pick another) before submitting.",
+      {
+        pages: {
+          type: "array",
+          description: "The book's pages, in order",
+          items: {
+            type: "object",
+            properties: {
+              layout: { type: "string", enum: ["title", "full_photo", "photo_text", "text", "closing"] },
+              photo: { type: "string", description: "Owner photo id, when the layout has one" },
+              heading: { type: "string", description: "Optional heading; the pet's name on the title page" },
+              text: { type: "string", description: "Story text; use new lines between paragraphs" },
+            },
+            required: ["layout"],
+          },
+        },
+      },
+      ["pages"]),
     {
       name: "praxis_ready_posts",
       description: "List posts Blake approved (or that passed sampling) and that you may publish now.",

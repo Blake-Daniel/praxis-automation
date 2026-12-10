@@ -227,6 +227,14 @@ describe("tools", () => {
     expect(api.makeMedia).toHaveBeenCalledWith("cover", { front_id: "f", pages: 26, title: "Cozy Corners" });
   });
 
+  it("lays out memorial photo books through Praxis", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const book = tools.find((t) => t.name === "praxis_make_photo_book")!;
+    const pages = [{ layout: "title", heading: "Biscuit" }, { layout: "full_photo", photo: "a1" }];
+    await book.execute({ pages }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("photobook", { pages });
+  });
+
   it("fetches campaign footage through Praxis and points documents at a readable url", async () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
     const fetchTool = tools.find((t) => t.name === "praxis_fetch_footage")!;

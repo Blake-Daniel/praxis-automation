@@ -27,6 +27,7 @@ export interface MediaFile {
   preview_url?: string;
   spine_inches?: number;
   credit?: string;
+  warnings?: string[];
 }
 
 export interface ImageBatch {
@@ -39,7 +40,7 @@ export interface ImageBatch {
   note?: string;
 }
 
-export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "stock" | "ai-clip";
+export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "photobook" | "stock" | "ai-clip";
 
 export interface StockResult {
   stock_id: number;
