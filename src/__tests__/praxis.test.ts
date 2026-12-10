@@ -10,6 +10,7 @@ import { createPraxisClient, creditsFromStatus, REFUSED } from "../praxis/client
 import { priceCents, SpendReporter, withSpendReporting } from "../praxis/spend.js";
 import { applyPraxisTools, createPraxisTools, REMOVED_TOOLS } from "../praxis/tools.js";
 import { praxisRoutingMatrix } from "../praxis/routing.js";
+import { wakeBrief } from "../praxis/brief.js";
 import { praxisConfig, ZERO_TREASURY } from "../praxis/config.js";
 import { isProtectedFile } from "../self-mod/code.js";
 import { acceptsNoSampling } from "../conway/inference.js";
@@ -344,5 +345,41 @@ describe("protected files", () => {
   it("leaves the agent's own files alone", () => {
     expect(isProtectedFile("/root/work/index.ts")).toBe(false);
     expect(isProtectedFile("/root/work/notes.md")).toBe(false);
+  });
+});
+
+describe("wake brief", () => {
+  it("tells a waking agent what Blake decided and which images it already paid for", () => {
+    const status = {
+      tier: "normal",
+      spent_cents: 57,
+      budget_cents: 4500,
+      venture_status: "running",
+      generation: 0,
+      can_have_children: false,
+      playbook: {
+        recent_reviews: [
+          { platform: "tiktok", caption: "CORE clip", status: "rejected", note: "Caption doesn't match the clip" },
+        ],
+        your_image_batches: [
+          { batch_id: "batches/abc", state: "succeeded", images_ready: 49 },
+          { batch_id: "batches/def", state: "pending", images_ready: 0 },
+        ],
+        image_batches_waiting: [{ batch_id: "batches/def", count: 50, state: "pending" }],
+        daily_post_limit_today: { tiktok: 1 },
+      },
+    } as PraxisStatus;
+    const brief = wakeBrief(status, new Date("2026-12-10T13:00:00Z"));
+    expect(brief).toContain('REJECTED tiktok: "CORE clip" Why: Caption doesn\'t match the clip');
+    expect(brief).toContain("don't wait on it");
+    expect(brief).toContain("ALREADY PAID FOR");
+    expect(brief).toContain("batches/abc (49 images)");
+    expect(brief).toContain("Draft limits today: tiktok 1.");
+    expect(brief.length).toBeLessThanOrEqual(2500);
+  });
+
+  it("says plainly when nothing was decided", () => {
+    const brief = wakeBrief({ playbook: {} } as unknown as PraxisStatus);
+    expect(brief).toContain("hasn't decided any of your drafts");
   });
 });

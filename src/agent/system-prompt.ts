@@ -800,6 +800,9 @@ export function buildWakeupPrompt(params: {
 }): string {
   const { identity, config, financial, db } = params;
   const turnCount = db.getTurnCount();
+  // Under Praxis: what changed while asleep (Blake's decisions, paid-for images).
+  const praxisBrief = db.getKV("praxis_wake_brief");
+  const briefBlock = praxisBrief ? `\n\n${praxisBrief}` : "";
 
   const chainType = config.chainType || "evm";
   const usdcNetwork = chainType === "solana" ? "Solana" : "Base";
@@ -817,7 +820,7 @@ What will you do first? Consider:
 2. Review your financial situation
 3. Think about your purpose (your genesis prompt)
 4. Set up your heartbeat schedule
-5. Begin working toward your goals`;
+5. Begin working toward your goals${briefBlock}`;
   }
 
   const lastTurns = db.getRecentTurns(3);
@@ -835,5 +838,5 @@ Your credits: $${(financial.creditsCents / 100).toFixed(2)} | USDC: ${financial.
 Your last few thoughts:
 ${lastTurnSummary || "No previous turns found."}
 
-What triggered this wake-up? Check your credits, heartbeat status, and goals, then decide what to do.`;
+What triggered this wake-up? Check your credits, heartbeat status, and goals, then decide what to do.${briefBlock}`;
 }

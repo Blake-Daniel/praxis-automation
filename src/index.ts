@@ -39,6 +39,7 @@ import { startPraxisRuntime } from "./praxis/runtime.js";
 import { praxisConfig } from "./praxis/config.js";
 import { createPraxisClient } from "./praxis/client.js";
 import { withSpendReporting } from "./praxis/spend.js";
+import { wakeBrief, WAKE_BRIEF_KEY } from "./praxis/brief.js";
 import { keccak256, toHex } from "viem";
 
 const logger = createLogger("main");
@@ -414,6 +415,7 @@ async function run(): Promise<void> {
       try {
         await praxis.spend.flush();
         const status = await praxis.api.heartbeat();
+        db.setKV(WAKE_BRIEF_KEY, wakeBrief(status));
         if (status.tier === "paused" || status.venture_status !== "running") {
           logger.warn(`[PRAXIS] Venture is ${status.venture_status} (tier ${status.tier}); sleeping.`);
           db.setAgentState("sleeping");
