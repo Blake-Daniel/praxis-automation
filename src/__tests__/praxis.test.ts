@@ -173,7 +173,24 @@ describe("tools", () => {
     ]),
     fileUrl: (p: string) => `http://host.docker.internal:8000${p}`,
     stockSearch: vi.fn(async () => [{ stock_id: 42, seconds: 8, credit: "Video by Ana on Pixabay" }]),
+    startImageBatch: vi.fn(async () => ({ batch_id: "b1", state: "pending", count: 2, cents_when_done: 4 })),
+    checkImageBatch: vi.fn(async () => ({
+      batch_id: "b1", state: "succeeded", count: 2, cents: 2,
+      images: [{ n: 1, id: "p1", url: "/media/coloring_books/p1.png" }, { n: 2, error: "refused" }],
+    })),
   };
+
+  it("starts and checks half-price image batches", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const start = tools.find((t) => t.name === "praxis_start_image_batch")!;
+    expect(JSON.parse(await start.execute({ prompts: ["a wren", "a jay"] }, {} as any)).batch_id).toBe("b1");
+    expect(api.startImageBatch).toHaveBeenCalledWith(["a wren", "a jay"], undefined);
+    const check = tools.find((t) => t.name === "praxis_check_image_batch")!;
+    const done = JSON.parse(await check.execute({ batch_id: "b1" }, {} as any));
+    expect(done.images[0].id).toBe("p1");
+    api.checkImageBatch.mockRejectedValueOnce(new Error("No such batch."));
+    expect(await check.execute({ batch_id: "zz" }, {} as any)).toMatch(/couldn't check/);
+  });
 
   it("asks Praxis to make media and returns its url", async () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
