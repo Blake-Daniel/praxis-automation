@@ -74,6 +74,16 @@ export interface PostRequest {
   media_url?: string;
   link_url?: string;
   flags?: string[];
+  /** The platform's own form fields, e.g. a pin's title, alt text and board. */
+  fields?: PostFields;
+}
+
+export interface PostFields {
+  title?: string;
+  alt_text?: string;
+  board?: string;
+  board_section?: string;
+  topics?: string[];
 }
 
 export interface ReviewItem {

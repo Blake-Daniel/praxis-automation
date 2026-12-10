@@ -180,6 +180,15 @@ describe("tools", () => {
     })),
   };
 
+  it("sends a pin's form fields with the post", async () => {
+    api.submitPost.mockResolvedValueOnce({ id: "p1", status: "pending" });
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const submit = tools.find((t) => t.name === "praxis_submit_post")!;
+    const fields = { title: "7 small-house fixes", alt_text: "Shelves over a washer", board: "Small House Storage", topics: ["storage"] };
+    expect(await submit.execute({ platform: "pinterest", caption: "Desc #affiliate", fields }, {} as any)).toMatch(/Submitted/);
+    expect(api.submitPost).toHaveBeenCalledWith(expect.objectContaining({ fields }));
+  });
+
   it("starts and checks half-price image batches", async () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
     const start = tools.find((t) => t.name === "praxis_start_image_batch")!;
