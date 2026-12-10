@@ -84,6 +84,15 @@ export interface PostFields {
   board?: string;
   board_section?: string;
   topics?: string[];
+  // Website posts: the front matter beside the Markdown body in the caption.
+  description?: string;
+  room?: string;
+  slug?: string;
+  prices_checked?: string;
+  image_url?: string;
+  image_alt?: string;
+  image_credit?: string;
+  image_license?: string;
 }
 
 export interface ReviewItem {

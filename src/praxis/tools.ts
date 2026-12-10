@@ -133,13 +133,16 @@ export function createPraxisTools(
         "fields.title (max 100 chars), fields.alt_text (what the image shows, for screen " +
         "readers, max 500), fields.board (the board name) and up to 10 fields.topics; its " +
         "caption is the pin description (max 800, with the affiliate disclosure). YouTube " +
-        "needs fields.title too.",
+        "needs fields.title too. A website post (platform website) puts the whole article in " +
+        "caption as Markdown (no title line, 500+ words) and needs fields.title, " +
+        "fields.description (50-300 chars), fields.room, fields.slug, and fields.prices_checked " +
+        "(YYYY-MM-DD) when it links to a store; see your playbook's website rules.",
       category: "conway",
       riskLevel: "caution",
       parameters: {
         type: "object",
         properties: {
-          platform: { type: "string", description: "e.g. pinterest, instagram, tiktok, youtube, whop, etsy, kdp" },
+          platform: { type: "string", description: "e.g. pinterest, website, instagram, tiktok, youtube, whop, etsy, kdp" },
           caption: { type: "string", description: "Caption, description or listing text" },
           media_url: { type: "string", description: "The url a praxis_make_* tool returned, or an https URL" },
           link_url: { type: "string", description: "https URL the post links to" },
@@ -153,6 +156,14 @@ export function createPraxisTools(
               board: { type: "string", description: "Pinterest board name" },
               board_section: { type: "string", description: "Optional board section" },
               topics: { type: "array", items: { type: "string" }, description: "Pinterest tagged topics, up to 10" },
+              description: { type: "string", description: "Website: 50-300 character summary" },
+              room: { type: "string", description: "Website: room page slug, e.g. kitchen, home-reset" },
+              slug: { type: "string", description: "Website: lowercase-hyphen address, e.g. small-bathroom-storage-ideas" },
+              prices_checked: { type: "string", description: "Website: YYYY-MM-DD you checked the prices" },
+              image_url: { type: "string", description: "Website: optional /media/ png or jpg you made" },
+              image_alt: { type: "string", description: "Website: what the image shows" },
+              image_credit: { type: "string", description: "Website: who made the image" },
+              image_license: { type: "string", description: "Website: the image's licence" },
             },
           },
         },
