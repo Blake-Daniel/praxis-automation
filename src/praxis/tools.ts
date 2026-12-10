@@ -279,13 +279,32 @@ export function createPraxisTools(
       },
       ["source_url", "start", "end"]),
     mediaTool(api, "praxis_make_book_interior", "book",
-      "Coloring books: turn 12 to 100 of your page images (ids from praxis_make_image, in order) " +
+      "Coloring books: turn 40 to 100 of your page images (ids from praxis_make_image, in order) " +
         "into a print-ready Amazon KDP interior PDF: 8.5 x 11 in, 300 dpi, pure black lines, a " +
-        "blank back after every page, optional title page. Free. Returns its url and page count; " +
-        "use that page count for the cover.",
+        "blank back after every page, optional title page. For a guessing-game book give one " +
+        "puzzle per page: Praxis typesets a header, up to 4 clues, a line to write the name and " +
+        "a page number, plus an answer key at the back (never put text in the art itself). " +
+        "Clues and answers must be checked facts. Free. Returns its url and page count; use " +
+        "that page count for the cover.",
       {
         page_ids: { type: "array", items: { type: "string" }, description: "Page image ids, in book order" },
         title: { type: "string", description: "Optional title for a 'This book belongs to' first page" },
+        intro: { type: "string", description: "Optional 'How to play' page text, under 1,500 characters" },
+        puzzles: {
+          type: "array",
+          description: "Optional, one per page in the same order",
+          items: {
+            type: "object",
+            properties: {
+              label: { type: "string", description: "e.g. 'Mystery Bird #12'" },
+              note: { type: "string", description: "Short header note, e.g. 'Size: robin-sized'" },
+              clues: { type: "array", items: { type: "string" }, description: "1 to 4 short clues, no name" },
+              answer_name: { type: "string", description: "The answer, e.g. 'Northern Cardinal'" },
+              answer_text: { type: "string", description: "True colors / answer detail for the key, under 320 characters" },
+            },
+            required: ["label", "clues", "answer_name"],
+          },
+        },
       },
       ["page_ids"]),
     mediaTool(api, "praxis_make_book_cover", "cover",
