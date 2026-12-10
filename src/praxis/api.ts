@@ -26,9 +26,20 @@ export interface MediaFile {
   pages?: number;
   preview_url?: string;
   spine_inches?: number;
+  credit?: string;
 }
 
-export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover";
+export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "stock" | "ai-clip";
+
+export interface StockResult {
+  pexels_id: number;
+  seconds: number;
+  width: number;
+  height: number;
+  preview_image: string;
+  page: string;
+  credit: string;
+}
 
 export interface FootageFile {
   id: string;
@@ -135,6 +146,12 @@ export class PraxisApi {
   makeMedia(kind: MediaKind, body: Record<string, unknown>): Promise<MediaFile> {
     // Video renders and model calls take longer than a check-in.
     return this.call("POST", `/media/${kind}`, body, 300_000);
+  }
+
+  /** Search free Pexels stock video (portrait). */
+  async stockSearch(query: string, count?: number): Promise<StockResult[]> {
+    const out = await this.call<{ results: StockResult[] }>("POST", "/media/stock/search", { query, count: count ?? 6 });
+    return out.results;
   }
 
   /** Praxis downloads a campaign's footage onto the Mac. Long VODs can take many minutes. */

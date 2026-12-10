@@ -54,7 +54,7 @@ const ROLES: SpawnRequest["role"][] = ["venture_scout", "content_studio", "publi
 const DEFAULT_CHILD_BUDGET_CENTS = 1000;
 
 export function createPraxisTools(
-  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl">,
+  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl" | "stockSearch">,
   settings: Pick<PraxisSettings, "maxChildGenerations">,
 ): AutomatonTool[] {
   return [
@@ -158,7 +158,8 @@ export function createPraxisTools(
       },
     },
     mediaTool(api, "praxis_make_image", "image",
-      "Make an original image for a draft (pin graphic, video scene, thumbnail). Describe it " +
+      "Make an original image for a draft (pin graphic, thumbnail, coloring page). Videos " +
+        "can't use images: they need moving footage. Describe it " +
         "plainly; never ask for a real product's photo, a logo or a real person. Costs about 4 " +
         "cents and counts against your budget. Returns an id and url.",
       {
@@ -171,21 +172,62 @@ export function createPraxisTools(
         "and its length in seconds.",
       { text: { type: "string", description: "Exactly what the voice says" } },
       ["text"]),
+    {
+      name: "praxis_find_stock_video",
+      description:
+        "Search free Pexels stock video (vertical) for real moving footage: people working, " +
+        "phones, offices, kitchens, cities. Free; 40 searches a day. Returns pexels_id, length, " +
+        "a preview image and the credit. Then call praxis_get_stock_video with the pexels_id.",
+      category: "conway",
+      riskLevel: "safe",
+      parameters: {
+        type: "object",
+        properties: {
+          query: { type: "string", description: "What the footage shows, e.g. 'barista making coffee'" },
+          count: { type: "number", description: "How many results, 1 to 10 (default 6)" },
+        },
+        required: ["query"],
+      },
+      execute: async (args) => {
+        try {
+          const results = await api.stockSearch(String(args.query), args.count ? Number(args.count) : undefined);
+          return JSON.stringify(results);
+        } catch (err: any) {
+          return `Praxis couldn't search: ${err?.message ?? err}`;
+        }
+      },
+    },
+    mediaTool(api, "praxis_get_stock_video", "stock",
+      "Download a Pexels clip into your venture, cropped to 1080x1920, sound removed, at most 30 " +
+        "seconds. Free. Returns an id for praxis_make_video and a credit line: put the credit " +
+        "in the post's caption.",
+      { pexels_id: { type: "number", description: "From praxis_find_stock_video" } },
+      ["pexels_id"]),
+    mediaTool(api, "praxis_make_ai_clip", "ai-clip",
+      "Make a short AI video clip (vertical, about 8-10 seconds) for a shot stock footage can't " +
+        "cover. Costs about $1 per clip; your venture has $5 a month for these, so use stock " +
+        "first. Describe one continuous shot: subject, action, setting, camera, light. No real " +
+        "people, brands or logos. Returns an id for praxis_make_video.",
+      { prompt: { type: "string", description: "One continuous shot, described plainly" } },
+      ["prompt"]),
     mediaTool(api, "praxis_make_video", "video",
-      "Put together a vertical 1080x1920 video: each scene is one of your images with a short " +
-        "caption. With a voiceover the scenes stretch to its length. Up to 12 scenes, 90 seconds. " +
-        "Returns the video's url to use as media_url.",
+      "Edit a vertical 1080x1920 video from real moving footage only: each scene is a clip id " +
+        "(praxis_get_stock_video, praxis_make_ai_clip, praxis_cut_clip or praxis_fetch_footage) " +
+        "with a short caption. Still images are refused. Short clips loop to fill their time; " +
+        "with a voiceover the scenes stretch to its length. Up to 12 scenes, 90 seconds. Use " +
+        "2-4 second scenes so it moves. Returns the video's url to use as media_url.",
       {
         scenes: {
           type: "array",
           items: {
             type: "object",
             properties: {
-              image_id: { type: "string" },
+              video_id: { type: "string", description: "A clip id or /media/... url from this venture" },
+              start: { type: "number", description: "Optional: seconds into the clip to start" },
               text: { type: "string", description: "On-screen caption, under 120 characters" },
-              seconds: { type: "number" },
+              seconds: { type: "number", description: "How long the scene lasts (1-15)" },
             },
-            required: ["image_id"],
+            required: ["video_id"],
           },
         },
         voiceover_id: { type: "string", description: "Optional id from praxis_make_voiceover" },
