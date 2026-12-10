@@ -29,6 +29,16 @@ export interface MediaFile {
   credit?: string;
 }
 
+export interface ImageBatch {
+  batch_id: string;
+  state: string;
+  count: number;
+  images?: { n: number; id?: string; url?: string; error?: string }[];
+  cents?: number;
+  cents_when_done?: number;
+  note?: string;
+}
+
 export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "stock" | "ai-clip";
 
 export interface StockResult {
@@ -152,6 +162,15 @@ export class PraxisApi {
   async stockSearch(query: string, count?: number): Promise<StockResult[]> {
     const out = await this.call<{ results: StockResult[] }>("POST", "/media/stock/search", { query, count: count ?? 6 });
     return out.results;
+  }
+
+  /** Many image prompts as one half-price job; results come back hours later. */
+  startImageBatch(prompts: string[], aspect?: string): Promise<ImageBatch> {
+    return this.call("POST", "/media/image-batch", { prompts, aspect: aspect ?? "3:4" }, 300_000);
+  }
+
+  checkImageBatch(batchId: string): Promise<ImageBatch> {
+    return this.call("GET", `/media/image-batch/${encodeURIComponent(batchId)}`, undefined, 300_000);
   }
 
   /** Praxis downloads a campaign's footage onto the Mac. Long VODs can take many minutes. */
