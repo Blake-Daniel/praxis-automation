@@ -54,7 +54,7 @@ const ROLES: SpawnRequest["role"][] = ["venture_scout", "content_studio", "publi
 const DEFAULT_CHILD_BUDGET_CENTS = 1000;
 
 export function createPraxisTools(
-  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl" | "stockSearch">,
+  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl" | "stockSearch" | "startImageBatch" | "checkImageBatch">,
   settings: Pick<PraxisSettings, "maxChildGenerations">,
 ): AutomatonTool[] {
   return [
@@ -194,6 +194,56 @@ export function createPraxisTools(
           return JSON.stringify(results);
         } catch (err: any) {
           return `Praxis couldn't search: ${err?.message ?? err}`;
+        }
+      },
+    },
+    {
+      name: "praxis_start_image_batch",
+      description:
+        "Send many image prompts (up to 60) as one half-price job: about 2 cents an image " +
+        "instead of 4. Use it for a book's pages, not for a pin you need now: it takes minutes " +
+        "to hours, at most 24. Returns a batch_id. Don't wait for it; check it on a later " +
+        "heartbeat with praxis_check_image_batch (your playbook's image_batches_waiting lists " +
+        "open ones). 2 batches a day.",
+      category: "conway",
+      riskLevel: "caution",
+      parameters: {
+        type: "object",
+        properties: {
+          prompts: { type: "array", items: { type: "string" }, description: "One prompt per image, in page order" },
+          aspect: { type: "string", description: "1:1, 2:3, 3:4 (default), 9:16 or 16:9" },
+        },
+        required: ["prompts"],
+      },
+      execute: async (args) => {
+        try {
+          const prompts = Array.isArray(args.prompts) ? args.prompts.map(String) : [];
+          const out = await api.startImageBatch(prompts, args.aspect ? String(args.aspect) : undefined);
+          return JSON.stringify(out);
+        } catch (err: any) {
+          return `Praxis couldn't start the batch: ${err?.message ?? err}`;
+        }
+      },
+    },
+    {
+      name: "praxis_check_image_batch",
+      description:
+        "Look in on an image batch. While it's pending or running, move on and check again " +
+        "next heartbeat. When it has succeeded you get each image's id and url in prompt " +
+        "order (use the ids as page_ids for praxis_make_book_interior); an image the model " +
+        "refused shows an error: redo just that one with praxis_make_image.",
+      category: "conway",
+      riskLevel: "safe",
+      parameters: {
+        type: "object",
+        properties: { batch_id: { type: "string", description: "From praxis_start_image_batch" } },
+        required: ["batch_id"],
+      },
+      execute: async (args) => {
+        try {
+          return JSON.stringify(await api.checkImageBatch(String(args.batch_id)));
+        } catch (err: any) {
+          return `Praxis couldn't check the batch: ${err?.message ?? err}`;
         }
       },
     },
