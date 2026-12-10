@@ -172,18 +172,31 @@ describe("tools", () => {
       { id: "f2", url: "/media/clipping/f2.txt", name: "rules.txt", kind: "document", bytes: 5 },
     ]),
     fileUrl: (p: string) => `http://host.docker.internal:8000${p}`,
+    stockSearch: vi.fn(async () => [{ stock_id: 42, seconds: 8, credit: "Video by Ana on Pixabay" }]),
   };
 
   it("asks Praxis to make media and returns its url", async () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
     const video = tools.find((t) => t.name === "praxis_make_video")!;
-    const out = await video.execute({ scenes: [{ image_id: "a", text: "Hi" }], voiceover_id: "v" }, {} as any);
+    const out = await video.execute({ scenes: [{ video_id: "a", text: "Hi" }], voiceover_id: "v" }, {} as any);
     expect(JSON.parse(out).url).toBe("/media/ai_reels/m1.mp4");
-    expect(api.makeMedia).toHaveBeenCalledWith("video", { scenes: [{ image_id: "a", text: "Hi" }], voiceover_id: "v" });
+    expect(api.makeMedia).toHaveBeenCalledWith("video", { scenes: [{ video_id: "a", text: "Hi" }], voiceover_id: "v" });
     const clip = tools.find((t) => t.name === "praxis_cut_clip")!;
     api.makeMedia.mockRejectedValueOnce(new Error("Footage must come from an https:// link"));
     expect(await clip.execute({ source_url: "file:///x", start: 0, end: 5 }, {} as any)).toMatch(/couldn't make it/);
     for (const n of ["praxis_make_image", "praxis_make_voiceover"]) expect(tools.some((t) => t.name === n)).toBe(true);
+  });
+
+  it("finds and downloads stock footage and makes AI clips through Praxis", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const find = tools.find((t) => t.name === "praxis_find_stock_video")!;
+    const found = JSON.parse(await find.execute({ query: "barista" }, {} as any));
+    expect(found[0].stock_id).toBe(42);
+    expect(api.stockSearch).toHaveBeenCalledWith("barista", undefined);
+    await tools.find((t) => t.name === "praxis_get_stock_video")!.execute({ stock_id: 42 }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("stock", { stock_id: 42 });
+    await tools.find((t) => t.name === "praxis_make_ai_clip")!.execute({ prompt: "A barista pours" }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("ai-clip", { prompt: "A barista pours" });
   });
 
   it("makes coloring-book interiors and covers through Praxis", async () => {
