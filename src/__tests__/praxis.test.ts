@@ -233,6 +233,8 @@ describe("tools", () => {
     const pages = [{ layout: "title", heading: "Biscuit" }, { layout: "full_photo", photo: "a1" }];
     await book.execute({ pages }, {} as any);
     expect(api.makeMedia).toHaveBeenCalledWith("photobook", { pages });
+    await book.execute({ pages, size: 11.7 }, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("photobook", { pages, size: 11.7 });
   });
 
   it("fetches campaign footage through Praxis and points documents at a readable url", async () => {

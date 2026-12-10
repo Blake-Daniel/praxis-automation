@@ -395,6 +395,11 @@ export function createPraxisTools(
             required: ["layout"],
           },
         },
+        size: {
+          type: "number",
+          enum: [10, 11.7, 8.3],
+          description: "Square size in inches: 10 for the linen edition (default), 11.7 or 8.3 for the printed-cover edition",
+        },
       },
       ["pages"]),
     {
