@@ -173,6 +173,8 @@ describe("tools", () => {
       { id: "f2", url: "/media/clipping/f2.txt", name: "rules.txt", kind: "document", bytes: 5 },
     ]),
     fileUrl: (p: string) => `http://host.docker.internal:8000${p}`,
+    lookAtImages: vi.fn(async () => ({ answer: "Image 1: a cardinal.", cents: 1 })),
+    watchVideo: vi.fn(async () => ({ answer: "00:42 Lacy: We're the Infinite trio!", cents: 3 })),
     stockSearch: vi.fn(async () => [{ stock_id: 42, seconds: 8, credit: "Video by Ana on Pixabay" }]),
     startImageBatch: vi.fn(async () => ({ batch_id: "b1", state: "pending", count: 2, cents_when_done: 4 })),
     checkImageBatch: vi.fn(async () => ({
@@ -188,6 +190,30 @@ describe("tools", () => {
     const fields = { title: "7 small-house fixes", alt_text: "Shelves over a washer", board: "Small House Storage", topics: ["storage"] };
     expect(await submit.execute({ platform: "pinterest", caption: "Desc #affiliate", fields }, {} as any)).toMatch(/Submitted/);
     expect(api.submitPost).toHaveBeenCalledWith(expect.objectContaining({ fields }));
+  });
+
+  it("gives the agent eyes and ears through Praxis", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const look = tools.find((t) => t.name === "praxis_look_at_images")!;
+    expect(await look.execute({ media: ["p1", "/media/coloring_books/p2.png"], question: "Which bird?" }, {} as any)).toMatch(/cardinal/);
+    expect(api.lookAtImages).toHaveBeenCalledWith(["p1", "/media/coloring_books/p2.png"], "Which bird?");
+    const watch = tools.find((t) => t.name === "praxis_watch_video")!;
+    expect(await watch.execute({ media: "f1", question: "Best moment?", start_seconds: 60 }, {} as any)).toMatch(/Infinite trio/);
+    expect(api.watchVideo).toHaveBeenCalledWith({ media: "f1", question: "Best moment?", start_seconds: 60 });
+    api.watchVideo.mockRejectedValueOnce(new Error("Today's limit"));
+    expect(await watch.execute({ media: "f1", question: "?" }, {} as any)).toMatch(/couldn't watch: Today's limit/);
+  });
+
+  it("calls Praxis's look and watch endpoints", async () => {
+    const calls: { url: string; body: any }[] = [];
+    const real = new PraxisApi({ url: "http://p", token: "t" }, async (url: string, init: any) => {
+      calls.push({ url, body: JSON.parse(init.body) });
+      return new Response(JSON.stringify({ answer: "ok", cents: 1 }), { status: 200 });
+    });
+    expect((await real.lookAtImages(["a"], "q")).answer).toBe("ok");
+    await real.watchVideo({ media: "v", question: "q", seconds: 120 });
+    expect(calls.map((c) => c.url)).toEqual(["http://p/api/ventures/agent/media/look", "http://p/api/ventures/agent/media/watch"]);
+    expect(calls[1].body).toEqual({ media: "v", question: "q", seconds: 120 });
   });
 
   it("starts and checks half-price image batches", async () => {
