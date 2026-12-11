@@ -199,6 +199,16 @@ export class PraxisApi {
     return out.files;
   }
 
+  /** Praxis asks Gemini about this venture's own images and returns the answer as text. */
+  lookAtImages(media: string[], question: string): Promise<{ answer: string; cents: number }> {
+    return this.call("POST", "/media/look", { media, question }, 300_000);
+  }
+
+  /** Praxis has Gemini watch and listen to a stretch of this venture's own video. */
+  watchVideo(body: { media: string; question: string; start_seconds?: number; seconds?: number }): Promise<{ answer: string; cents: number }> {
+    return this.call("POST", "/media/watch", body, 900_000);
+  }
+
   /** Where a /media/... file can be read from inside this container. */
   fileUrl(path: string): string {
     return `${this.settings.url}${path}`;

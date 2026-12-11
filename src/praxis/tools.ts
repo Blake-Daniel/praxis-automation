@@ -54,7 +54,7 @@ const ROLES: SpawnRequest["role"][] = ["venture_scout", "content_studio", "publi
 const DEFAULT_CHILD_BUDGET_CENTS = 1000;
 
 export function createPraxisTools(
-  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl" | "stockSearch" | "startImageBatch" | "checkImageBatch">,
+  api: Pick<PraxisApi, "heartbeat" | "requestSpawn" | "submitPost" | "readyPosts" | "markPosted" | "makeMedia" | "fetchFootage" | "fileUrl" | "lookAtImages" | "watchVideo" | "stockSearch" | "startImageBatch" | "checkImageBatch">,
   settings: Pick<PraxisSettings, "maxChildGenerations">,
 ): AutomatonTool[] {
   return [
@@ -311,6 +311,73 @@ export function createPraxisTools(
         voiceover_id: { type: "string", description: "Optional id from praxis_make_voiceover" },
       },
       ["scenes"]),
+    {
+      name: "praxis_look_at_images",
+      description:
+        "Your eyes. You can't see images yourself, so ALWAYS use this before you use, sort or " +
+        "describe an image: Praxis shows up to 8 of this venture's own images (ids or /media/ " +
+        "urls, in order) to a vision model and returns what each one shows, any text on it word " +
+        "for word, and what's wrong (cut-off text, wrong item counts, AI look). Ask a specific " +
+        "question, e.g. 'Which bird is each picture? Do the item counts match my caption?'. " +
+        "About 1 cent; 60 a day.",
+      category: "conway",
+      riskLevel: "safe",
+      parameters: {
+        type: "object",
+        properties: {
+          media: { type: "array", items: { type: "string" }, description: "1-8 image ids or /media/ urls" },
+          question: { type: "string", description: "What you need to know about them" },
+        },
+        required: ["media", "question"],
+      },
+      execute: async (args) => {
+        try {
+          const media = Array.isArray(args.media) ? args.media.map(String) : [String(args.media)];
+          const out = await api.lookAtImages(media, String(args.question));
+          return `${out.answer}\n\n(cost ${out.cents} cents)`;
+        } catch (err: any) {
+          return `Praxis couldn't look: ${err?.message ?? err}`;
+        }
+      },
+    },
+    {
+      name: "praxis_watch_video",
+      description:
+        "Your eyes and ears for video. You can't watch or hear footage yourself, so ALWAYS use " +
+        "this before you pick a moment, write a hook or caption, or describe a clip: a vision " +
+        "model watches AND listens to up to 10 minutes of this venture's own video or fetched " +
+        "footage (id or /media/ url; start_seconds into the file) and returns exact quotes with " +
+        "timestamps, who says them, what happens, chat reactions, emotion and a 1-10 scroll-stop " +
+        "score per moment. Build hooks and captions only from real quotes it reports. Scan a " +
+        "long stream in 5-10 minute windows around likely moments. About 2-3 cents per 5 " +
+        "minutes; 20 a day.",
+      category: "conway",
+      riskLevel: "safe",
+      parameters: {
+        type: "object",
+        properties: {
+          media: { type: "string", description: "A video id or /media/ url from this venture" },
+          question: { type: "string", description: "What you need, e.g. 'What do they shout at the win? Best 30 seconds?'" },
+          start_seconds: { type: "number", description: "Seconds into the file to start (default 0)" },
+          seconds: { type: "number", description: "How long to watch, 1-600 (default 300)" },
+        },
+        required: ["media", "question"],
+      },
+      execute: async (args) => {
+        try {
+          const body: { media: string; question: string; start_seconds?: number; seconds?: number } = {
+            media: String(args.media),
+            question: String(args.question),
+          };
+          if (args.start_seconds !== undefined) body.start_seconds = Number(args.start_seconds);
+          if (args.seconds !== undefined) body.seconds = Number(args.seconds);
+          const out = await api.watchVideo(body);
+          return `${out.answer}\n\n(cost ${out.cents} cents)`;
+        } catch (err: any) {
+          return `Praxis couldn't watch: ${err?.message ?? err}`;
+        }
+      },
+    },
     {
       name: "praxis_fetch_footage",
       description:
