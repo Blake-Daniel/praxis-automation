@@ -303,7 +303,11 @@ export function createPraxisTools(
         "owner would paste it, with their business filled in. title is the on-screen hook at " +
         "the top (under 60 characters). Returns an id (use it as a praxis_make_video scene, " +
         "it's moving footage), its url, and text = the answer word for word: build the " +
-        "voiceover and captions from that text only. About 2 cents; 6 a day.",
+        "voiceover and captions from that text only. The answer must fit one phone screen, " +
+        "so ask for little: e.g. '3 replies, under 25 words each'; too long and it's refused. " +
+        "In praxis_make_video the demo always plays whole from its start (other scenes fit " +
+        "around it), so keep the voiceover about as long as the demo plus your other scenes. " +
+        "About 2 cents; 6 a day.",
       {
         prompt: { type: "string", description: "The exact prompt to show and run" },
         title: { type: "string", description: "On-screen hook above the chat, under 60 characters" },
