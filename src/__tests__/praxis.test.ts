@@ -250,6 +250,25 @@ describe("tools", () => {
     expect(api.makeMedia).toHaveBeenCalledWith("stock", { stock_id: 42 });
     await tools.find((t) => t.name === "praxis_make_ai_clip")!.execute({ prompt: "A barista pours" }, {} as any);
     expect(api.makeMedia).toHaveBeenCalledWith("ai-clip", { prompt: "A barista pours" });
+    const demo = { prompt: "Write 3 Google posts for my bakery", title: "2 minutes" };
+    await tools.find((t) => t.name === "praxis_make_prompt_demo")!.execute(demo, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("prompt-demo", demo);
+  });
+
+  it("shows the full quality-check reason when a draft fails", async () => {
+    const failing = {
+      ...api,
+      submitPost: vi.fn(async () => ({
+        id: "r1", platform: "instagram", caption: "x", status: "failed_check",
+        note: "Quality check 4/10. Stock typing footage, no real prompt on screen. Fix: show it.",
+      })),
+    };
+    const tools = createPraxisTools(failing as any, { maxChildGenerations: 1 });
+    const out = await tools.find((t) => t.name === "praxis_submit_post")!.execute(
+      { platform: "instagram", caption: "x" }, {} as any,
+    );
+    expect(out).toContain("FAILED the quality check");
+    expect(out).toContain("no real prompt on screen. Fix: show it.");
   });
 
   it("makes coloring-book interiors and covers through Praxis", async () => {

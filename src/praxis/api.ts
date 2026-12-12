@@ -40,7 +40,7 @@ export interface ImageBatch {
   note?: string;
 }
 
-export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "photobook" | "stock" | "ai-clip";
+export type MediaKind = "image" | "voice" | "video" | "clip" | "book" | "cover" | "photobook" | "stock" | "ai-clip" | "prompt-demo";
 
 export interface StockResult {
   stock_id: number;
@@ -103,6 +103,8 @@ export interface ReviewItem {
   link_url?: string | null;
   status: string;
   flags?: string[];
+  /** Why it failed the quality check, or Blake's reason. */
+  note?: string;
 }
 
 export class PraxisError extends Error {

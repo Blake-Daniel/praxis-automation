@@ -179,6 +179,13 @@ export function createPraxisTools(
             flags: Array.isArray(args.flags) ? args.flags.map(String) : undefined,
             fields: args.fields && typeof args.fields === "object" ? (args.fields as PostFields) : undefined,
           });
+          if (item.status === "failed_check") {
+            return (
+              `Submitted (id ${item.id}) but it FAILED the quality check, so it won't post. ` +
+              `Full reason: ${item.note || "(none given)"} ` +
+              "Fix exactly that, then submit a new draft; this one doesn't use up today's limit."
+            );
+          }
           return `Submitted (id ${item.id}, status ${item.status}).`;
         } catch (err: any) {
           return `Praxis refused the post: ${err?.message ?? err}`;
@@ -287,6 +294,21 @@ export function createPraxisTools(
         "first. Describe one continuous shot: subject, action, setting, camera, light. No real " +
         "people, brands or logos. Returns an id for praxis_make_video.",
       { prompt: { type: "string", description: "One continuous shot, described plainly" } },
+      ["prompt"]),
+    mediaTool(api, "praxis_make_prompt_demo", "prompt-demo",
+      "Make a screen video of a REAL prompt typed into an AI chat and the AI's REAL answer " +
+        "streaming back (Praxis runs your prompt through a real model; you can't fake the " +
+        "answer). This is the core shot for practical-AI tips: viewers see the exact prompt and " +
+        "result instead of stock typing footage. Write the prompt exactly as a small-business " +
+        "owner would paste it, with their business filled in. title is the on-screen hook at " +
+        "the top (under 60 characters). Returns an id (use it as a praxis_make_video scene, " +
+        "it's moving footage), its url, and text = the answer word for word: build the " +
+        "voiceover and captions from that text only. About 2 cents; 6 a day.",
+      {
+        prompt: { type: "string", description: "The exact prompt to show and run" },
+        title: { type: "string", description: "On-screen hook above the chat, under 60 characters" },
+        seconds: { type: "number", description: "6-15 seconds (default 12)" },
+      },
       ["prompt"]),
     mediaTool(api, "praxis_make_video", "video",
       "Edit a vertical 1080x1920 video from real moving footage only: each scene is a clip id " +
