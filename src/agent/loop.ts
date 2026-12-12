@@ -31,6 +31,7 @@ import { applyPraxisTools, createPraxisTools } from "../praxis/tools.js";
 import { praxisRoutingMatrix } from "../praxis/routing.js";
 import type { PolicyEngine } from "./policy-engine.js";
 import { buildSystemPrompt, buildWakeupPrompt } from "./system-prompt.js";
+import { wakeBrief, WAKE_BRIEF_KEY } from "../praxis/brief.js";
 import { buildContextMessages, trimContext } from "./context.js";
 import {
   createBuiltinTools,
@@ -381,6 +382,16 @@ export async function runAgentLoop(
 
   // Check if this is the first run
   const isFirstRun = db.getTurnCount() === 0;
+
+  // Under Praxis, check in before the first thought so the wake-up brief is live: Blake may
+  // have changed the direction or freed a slot since the last timed heartbeat.
+  if (praxis) {
+    try {
+      db.setKV(WAKE_BRIEF_KEY, wakeBrief(await praxis.api.heartbeat("waking up")));
+    } catch (err: any) {
+      log(config, `[PRAXIS] Wake-up check-in failed, using the last brief: ${err?.message ?? err}`);
+    }
+  }
 
   // Build wakeup prompt
   const wakeupInput = buildWakeupPrompt({

@@ -400,8 +400,22 @@ describe("wake brief", () => {
     expect(brief).toContain("don't wait on it");
     expect(brief).toContain("ALREADY PAID FOR");
     expect(brief).toContain("batches/abc (49 images)");
-    expect(brief).toContain("Draft limits today: tiktok 1.");
+    expect(brief).toContain("tiktok 0 of 1 posted, room for 1");
     expect(brief.length).toBeLessThanOrEqual(2500);
+  });
+
+  it("puts live room left and Blake's newest direction in front of the agent", () => {
+    const brief = wakeBrief({
+      playbook: {
+        daily_post_limit_today: { pinterest: 1, website: 1 },
+        posted_today: { website: 1 },
+        guidance_from_blake: "[Blake, Dec 12] PRIORITY NOW: drive traffic to the entryway post.",
+      },
+    } as unknown as PraxisStatus);
+    expect(brief).toContain("pinterest 0 of 1 posted, room for 1");
+    expect(brief).toContain("website 1 of 1 posted, room for 0");
+    expect(brief).toContain("don't sleep on a memory");
+    expect(brief).toContain("PRIORITY NOW: drive traffic to the entryway post.");
   });
 
   it("says plainly when nothing was decided", () => {
