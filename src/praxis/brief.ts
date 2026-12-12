@@ -9,7 +9,7 @@
 import type { PraxisStatus } from "./api.js";
 
 export const WAKE_BRIEF_KEY = "praxis_wake_brief";
-const MAX_CHARS = 2500;
+const MAX_CHARS = 3200;
 
 type Rec = Record<string, unknown>;
 
@@ -74,10 +74,28 @@ export function wakeBrief(status: PraxisStatus, at: Date = new Date()): string {
     );
   }
 
+  // Live room left per platform: only posts that went live use up the day (a rejected or
+  // waiting draft doesn't), so the agent's own memory of "limits used" is often wrong.
   const limits = p.daily_post_limit_today;
+  const posted = (p.posted_today ?? {}) as Rec;
   if (limits && typeof limits === "object") {
-    const parts = Object.entries(limits as Rec).map(([k, v]) => `${k} ${v}`);
-    if (parts.length) lines.push(`Draft limits today: ${parts.join(", ")}.`);
+    const parts = Object.entries(limits as Rec).map(([k, v]) => {
+      const used = Number(posted[k]) || 0;
+      const left = Math.max(0, (Number(v) || 0) - used);
+      return `${k} ${used} of ${v} posted, room for ${left}`;
+    });
+    if (parts.length) {
+      lines.push(`Draft limits today (live from Praxis): ${parts.join("; ")}.`);
+      lines.push(
+        "Only posts that went live count. Rejected or waiting drafts don't. If there's room, make the next draft: don't sleep on a memory that says the limits are used.",
+      );
+    }
+  }
+
+  // Blake's direction comes first: his newest orders sit at the top of it.
+  const direction = text(p.guidance_from_blake, 700);
+  if (direction) {
+    lines.push(`Blake's direction (start; his newest orders are at the top): ${direction}`);
   }
 
   lines.push(
