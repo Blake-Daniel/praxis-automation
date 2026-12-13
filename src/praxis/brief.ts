@@ -107,6 +107,19 @@ export function wakeBrief(status: PraxisStatus, at: Date = new Date()): string {
     }
   }
 
+  // Media calls left in the rolling hour (6 an hour). A "Slow down" error, or a warning about
+  // repeating a tool, from an earlier wake is stale once the hour has passed: trust this.
+  const hour = p.media_calls_this_hour;
+  if (hour && typeof hour === "object") {
+    const h = hour as Rec;
+    const left = Number(h.left) || 0;
+    lines.push(
+      left > 0
+        ? `Media calls left this hour (live from Praxis): ${left}. The hourly pace is clear: make the media you need now, even if an earlier wake was told to slow down or stop repeating a tool.`
+        : `Media calls left this hour (live from Praxis): 0. The next frees up at ${text(h.next_free_at, 20) || "within the hour"}.`,
+    );
+  }
+
   // Blake's direction comes first: his newest orders sit at the top of it.
   const direction = text(p.guidance_from_blake, 700);
   if (direction) {
