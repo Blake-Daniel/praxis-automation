@@ -445,6 +445,18 @@ describe("wake brief", () => {
     expect(brief).toContain("try again now even if an earlier wake was refused");
   });
 
+  it("shows media calls left this hour so a stale 'slow down' isn't trusted", () => {
+    const free = wakeBrief({
+      playbook: { media_calls_this_hour: { left: 6, next_free_at: null } },
+    } as unknown as PraxisStatus);
+    expect(free).toContain("Media calls left this hour (live from Praxis): 6.");
+    expect(free).toContain("even if an earlier wake was told to slow down");
+    const full = wakeBrief({
+      playbook: { media_calls_this_hour: { left: 0, next_free_at: "05:14 UTC" } },
+    } as unknown as PraxisStatus);
+    expect(full).toContain("The next frees up at 05:14 UTC.");
+  });
+
   it("says plainly when nothing was decided", () => {
     const brief = wakeBrief({ playbook: {} } as unknown as PraxisStatus);
     expect(brief).toContain("hasn't decided any of your drafts");
