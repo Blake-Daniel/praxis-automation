@@ -301,7 +301,9 @@ export function createPraxisTools(
         "answer). This is the core shot for practical-AI tips: viewers see the exact prompt and " +
         "result instead of stock typing footage. Write the prompt exactly as a small-business " +
         "owner would paste it, with their business filled in. title is the on-screen hook at " +
-        "the top (under 60 characters). Returns an id (use it as a praxis_make_video scene, " +
+        "the top (under 60 characters); it shows for the first 2.5 seconds, then clears so " +
+        "the demo plays clean. Make a fresh demo for each new reel: never reuse an old demo " +
+        "id, since the demo code keeps improving and old demos keep their faults. Returns an id (use it as a praxis_make_video scene, " +
         "it's moving footage), its url, and text = the answer word for word: build the " +
         "voiceover and captions from that text only. The answer must fit one phone screen, " +
         "so ask for little: e.g. '3 replies, under 25 words each'; too long and it's refused. " +
@@ -310,7 +312,7 @@ export function createPraxisTools(
         "About 2 cents; 6 a day.",
       {
         prompt: { type: "string", description: "The exact prompt to show and run" },
-        title: { type: "string", description: "On-screen hook above the chat, under 60 characters" },
+        title: { type: "string", description: "On-screen hook above the chat for the first 2.5 seconds, under 60 characters" },
         seconds: { type: "number", description: "6-15 seconds (default 12)" },
       },
       ["prompt"]),
