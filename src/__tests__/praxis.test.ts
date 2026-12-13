@@ -437,6 +437,14 @@ describe("wake brief", () => {
     expect(brief).toContain("PRIORITY NOW: drive traffic to the entryway post.");
   });
 
+  it("shows live media left so a stale 'limit used up' error isn't trusted", () => {
+    const brief = wakeBrief({
+      playbook: { media_left_today: { video: 10, prompt_demo: 6, book: 3 } },
+    } as unknown as PraxisStatus);
+    expect(brief).toContain("Media files left today (live from Praxis, resets 00:00 UTC): video 10, prompt_demo 6.");
+    expect(brief).toContain("try again now even if an earlier wake was refused");
+  });
+
   it("says plainly when nothing was decided", () => {
     const brief = wakeBrief({ playbook: {} } as unknown as PraxisStatus);
     expect(brief).toContain("hasn't decided any of your drafts");

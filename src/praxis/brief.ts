@@ -92,6 +92,21 @@ export function wakeBrief(status: PraxisStatus, at: Date = new Date()): string {
     }
   }
 
+  // Media files left today (the day resets at 00:00 UTC). A "limit used up" error from an
+  // earlier wake is stale once the day turns: trust this live count, not memory.
+  const media = p.media_left_today;
+  if (media && typeof media === "object") {
+    const parts = Object.entries(media as Rec)
+      .filter(([k]) => ["video", "prompt_demo", "voice", "image", "stock", "ai_clip"].includes(k))
+      .map(([k, v]) => `${k} ${Number(v) || 0}`);
+    if (parts.length) {
+      lines.push(
+        `Media files left today (live from Praxis, resets 00:00 UTC): ${parts.join(", ")}. ` +
+          "If a count is above 0, try again now even if an earlier wake was refused.",
+      );
+    }
+  }
+
   // Blake's direction comes first: his newest orders sit at the top of it.
   const direction = text(p.guidance_from_blake, 700);
   if (direction) {
