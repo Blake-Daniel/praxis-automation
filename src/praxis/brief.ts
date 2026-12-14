@@ -126,6 +126,18 @@ export function wakeBrief(status: PraxisStatus, at: Date = new Date()): string {
     lines.push(`Blake's direction (start; his newest orders are at the top): ${direction}`);
   }
 
+  // Blake's saved links (campaign pages, official trailers): footage sources to use now.
+  const links = Array.isArray(p.links_from_blake) ? (p.links_from_blake as Rec[]) : [];
+  const listed = links
+    .slice(0, 8)
+    .map((l) => `${text(l.label, 60)} ${text(l.url, 120)}`.trim())
+    .filter(Boolean);
+  if (listed.length) {
+    lines.push(
+      `Blake's links (fetch campaign footage from these with praxis_fetch_footage; don't wait for him): ${listed.join("; ")}`,
+    );
+  }
+
   lines.push(
     "Before you plan or sleep, call praxis_check_in for the full playbook (direction, lessons, your files).",
   );
