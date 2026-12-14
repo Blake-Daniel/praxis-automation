@@ -441,14 +441,25 @@ export function createPraxisTools(
       },
     },
     mediaTool(api, "praxis_cut_clip", "clip",
-      "Cut a vertical clip (max 90 seconds) from campaign footage, with a caption on top (put " +
-        "the disclosure there). Use a video url from praxis_fetch_footage (/media/...) or a " +
-        "direct https file link. Only use footage the brief allows.",
+      "Cut a vertical 1080x1920 clip (max 90 seconds) from campaign footage. Widescreen footage " +
+        "always fills the frame, never black bars: layout 'fill' (default) centre-crops; 'blur' " +
+        "shows the whole picture over a blurred copy (trailers where the sides matter); 'stack' " +
+        "puts the streamer's facecam on top and gameplay below (give cam = [x, y, w, h], the " +
+        "facecam box as fractions 0-1 of the source frame, e.g. top-right [0.72, 0.02, 0.26, 0.3]; " +
+        "check it with praxis_watch_video). The caption is the hook (sits in the safe zone); never " +
+        "put labels, disclosures or notes on screen. Use a video url from praxis_fetch_footage " +
+        "(/media/...) or a direct https file link. Only use footage the brief allows.",
       {
         source_url: { type: "string", description: "/media/... from praxis_fetch_footage, or an https file link" },
         start: { type: "number", description: "Start, in seconds" },
         end: { type: "number", description: "End, in seconds" },
-        caption: { type: "string", description: "Top caption, e.g. 'Ad · Warzone Season 1'" },
+        caption: { type: "string", description: "On-screen hook, e.g. 'HE HIT THE 1V3 WITH 2 HP'" },
+        layout: { type: "string", enum: ["fill", "blur", "stack"], description: "fill (default), blur or stack" },
+        cam: {
+          type: "array",
+          items: { type: "number" },
+          description: "For layout stack: facecam box [x, y, w, h] as fractions of the frame",
+        },
       },
       ["source_url", "start", "end"]),
     mediaTool(api, "praxis_make_book_interior", "book",
