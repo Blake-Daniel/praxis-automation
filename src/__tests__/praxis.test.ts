@@ -240,6 +240,18 @@ describe("tools", () => {
     for (const n of ["praxis_make_image", "praxis_make_voiceover"]) expect(tools.some((t) => t.name === n)).toBe(true);
   });
 
+  it("cuts clips that fill the vertical frame, with a facecam stack option", async () => {
+    const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
+    const clip = tools.find((t) => t.name === "praxis_cut_clip")!;
+    const props = (clip.parameters as any).properties;
+    expect(props.layout.enum).toEqual(["fill", "blur", "stack"]);
+    expect(clip.description).toMatch(/never black bars/);
+    expect(clip.description).not.toMatch(/disclosure there/);
+    const args = { source_url: "/media/clipping/a.mp4", start: 1, end: 20, layout: "stack", cam: [0.72, 0.02, 0.26, 0.3] };
+    await clip.execute(args, {} as any);
+    expect(api.makeMedia).toHaveBeenCalledWith("clip", args);
+  });
+
   it("finds and downloads stock footage and makes AI clips through Praxis", async () => {
     const tools = createPraxisTools(api as any, { maxChildGenerations: 1 });
     const find = tools.find((t) => t.name === "praxis_find_stock_video")!;
