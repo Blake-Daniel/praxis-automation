@@ -449,6 +449,19 @@ describe("wake brief", () => {
     expect(brief).toContain("PRIORITY NOW: drive traffic to the entryway post.");
   });
 
+  it("lists Blake's saved links so the agent fetches footage instead of waiting", () => {
+    const brief = wakeBrief({
+      playbook: {
+        links_from_blake: [
+          { label: "Hudson hero trailer (official)", url: "https://www.youtube.com/watch?v=hFZrXAc_dJA" },
+        ],
+      },
+    } as unknown as PraxisStatus);
+    expect(brief).toContain("Hudson hero trailer (official) https://www.youtube.com/watch?v=hFZrXAc_dJA");
+    expect(brief).toContain("don't wait for him");
+    expect(wakeBrief({ playbook: {} } as unknown as PraxisStatus)).not.toContain("Blake's links");
+  });
+
   it("shows live media left so a stale 'limit used up' error isn't trusted", () => {
     const brief = wakeBrief({
       playbook: { media_left_today: { video: 10, prompt_demo: 6, book: 3 } },
